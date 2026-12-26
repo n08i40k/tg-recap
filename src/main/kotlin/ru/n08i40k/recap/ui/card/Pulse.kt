@@ -11,8 +11,8 @@ internal class HapticBeat(
 )
 
 internal class Charge(
-    private val start: Float,
-    private val duration: Float
+    val start: Float,
+    val duration: Float
 ) {
     private companion object {
         const val FIRST_INTERVAL = 0.27f

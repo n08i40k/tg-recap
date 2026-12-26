@@ -130,6 +130,7 @@ internal fun createCards(environment: CardEnvironment): List<RecapCard> {
         DaysCard.create(environment),
         PeopleCard.create(environment),
         MonthPeopleCard.create(environment),
+        StreaksCard.create(environment),
         NewPeopleCard.create(environment),
         FadedChatsCard.create(environment),
         ReplyCard.create(environment),

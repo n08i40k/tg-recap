@@ -1,15 +1,19 @@
 package ru.n08i40k.recap.debug
 
+import org.telegram.messenger.UserConfig
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.core.report.RecapReport
 import ru.n08i40k.recap.recap.CacheCollector
 import ru.n08i40k.recap.recap.ReportLoader
+import ru.n08i40k.recap.recap.StreaksPlugin
 import ru.n08i40k.recap.util.Logger
 import kotlin.time.measureTimedValue
 
 internal object ReportProbe {
     suspend fun run(accountId: Int) {
+        logStreaks(accountId)
+
         val storage = Plugin.getInstance().monthStorage
         val loader = ReportLoader(storage)
 
@@ -35,6 +39,17 @@ internal object ReportProbe {
         Logger.info("[Report] differs without new reading: ${differenceOf(report, sameData)}")
         Logger.info("[Report] differs after new reading: ${differenceOf(report, repeated)}")
         Logger.info("[Report] repeated build is equal: ${repeated == report}")
+    }
+
+    private fun logStreaks(accountId: Int) {
+        val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+        val streaks = StreaksPlugin.load(ownerUserId)
+
+        Logger.info(
+            "[Report] streaks: ${streaks?.active?.map { it.days }}, " +
+                    "levels ${streaks?.levels?.map { it.days }}, " +
+                    "restored ${streaks?.restoredDays}, best pet ${streaks?.bestPetPoints}"
+        )
     }
 
     private fun differenceOf(first: RecapReport, second: RecapReport): List<String> {

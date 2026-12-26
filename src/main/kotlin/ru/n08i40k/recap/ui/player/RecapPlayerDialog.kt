@@ -50,6 +50,7 @@ import ru.n08i40k.recap.ui.card.CardLabels
 import ru.n08i40k.recap.ui.card.NewPeopleCard
 import ru.n08i40k.recap.ui.card.PeerDirectory
 import ru.n08i40k.recap.ui.card.RecapCard
+import ru.n08i40k.recap.ui.card.StreaksCard
 import ru.n08i40k.recap.ui.card.TelegramPeerDirectory
 import ru.n08i40k.recap.ui.card.channel.ChannelContent
 import ru.n08i40k.recap.ui.card.createPlayerCards
@@ -310,6 +311,7 @@ internal class RecapPlayerDialog private constructor(
     private fun chatIdsOf(report: RecapReport): List<Long> =
         report.people.top.map { it.chatId } +
                 report.people.bestByMonth.values +
+                report.streaks?.active.orEmpty().take(StreaksCard.SHOWN_STREAKS).map { it.chatId } +
                 listOfNotNull(report.text.longestMessage?.dialogId) +
                 report.groups.top.take(PRELOADED_CHATS).map { it.chatId } +
                 report.calls.top.take(PRELOADED_CHATS).map { it.chatId }

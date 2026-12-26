@@ -20,6 +20,7 @@ data class RecapReport(
     val groups: GroupsStats,
     val logins: List<LoginEvent>,
     val account: AccountStats? = null,
+    val streaks: Streaks? = null,
 )
 
 data class Completeness(

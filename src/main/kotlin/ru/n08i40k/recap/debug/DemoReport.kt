@@ -25,6 +25,7 @@ internal fun withDemoTexts(report: RecapReport): RecapReport =
             domains = report.media.domains.withDemoTerms()
         ),
         expression = report.expression.copy(stickerSets = emptyList()),
+        streaks = demoStreaks(),
         logins = listOf(
             LoginEvent(1_772_000_000, LoginKind.ACCOUNT, "Nokia 3310", "Reykjavik, Iceland"),
             LoginEvent(1_779_000_000, LoginKind.WEBSITE, null, null),

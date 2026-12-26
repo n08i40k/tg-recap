@@ -68,7 +68,8 @@ object Redactor {
     private fun hideChats(report: RecapReport): RecapReport {
         // скрытые люди в конце, чтобы в нумерации на карточках не было пропусков
         val personIds = report.people.top.sortedBy { it.isNameHidden }.map { it.chatId } +
-                report.calls.top.map { it.chatId }
+                report.calls.top.map { it.chatId } +
+                report.streaks?.active.orEmpty().map { it.chatId }
         val groupIds = report.groups.top.map { it.chatId }
 
         val aliases = personIds.distinct()
@@ -91,7 +92,10 @@ object Redactor {
             groups = report.groups.copy(
                 top = report.groups.top.map { it.copy(chatId = aliasOf(it.chatId)) },
                 forwardSources = emptyList()
-            )
+            ),
+            streaks = report.streaks?.let { streaks ->
+                streaks.copy(active = streaks.active.map { it.copy(chatId = aliasOf(it.chatId)) })
+            }
         )
     }
 

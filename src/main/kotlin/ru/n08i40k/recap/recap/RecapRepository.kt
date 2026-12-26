@@ -51,8 +51,13 @@ class RecapRepository(
         if (chatId != null)
             return@withLock loader.loadChat(account, resolve(requested, account, today), chatId)
 
-        loader.load(account, resolve(requested, account, today), HiddenChats.get(ownerUserId))
-            .copy(account = AccountStatsStorage.load(ownerUserId, requested))
+        val resolved = resolve(requested, account, today)
+        val hiddenChats = HiddenChats.get(ownerUserId)
+
+        loader.load(account, resolved, hiddenChats).copy(
+            account = AccountStatsStorage.load(ownerUserId, requested),
+            streaks = StreaksPlugin.load(ownerUserId)?.within(resolved, hiddenChats)
+        )
     }
 
     suspend fun findMonths(ownerUserId: Long): List<Int> =
