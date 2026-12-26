@@ -3,6 +3,7 @@ package ru.n08i40k.recap.settings
 import android.app.Activity
 import kotlinx.coroutines.launch
 import org.telegram.messenger.UserConfig
+import org.telegram.messenger.browser.Browser
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.recap.Plugin
@@ -11,11 +12,16 @@ import ru.n08i40k.recap.storage.HiddenChats
 import ru.n08i40k.recap.ui.build.BuildSheet
 import ru.n08i40k.recap.ui.share.ShareTarget
 import ru.n08i40k.recap.ui.stats.StatsFragment
+import ru.n08i40k.recap.ui.support.SupportBottomSheet
 import ru.n08i40k.recap.util.BulletinHelper
 import ru.n08i40k.recap.util.runOnMainThread
 import ru.n08i40k.shim.settings.SettingsScope
 
 class PluginSettingsScreen {
+    companion object {
+        private const val REPOSITORY_URL = "https://github.com/n08i40k/tg-recap"
+    }
+
     fun SettingsScope.build() {
         header(Strings.settings_recap_header())
 
@@ -59,6 +65,34 @@ class PluginSettingsScreen {
         }
 
         divider(Strings.settings_data_info())
+
+        header(Strings.settings_project_header())
+
+        text {
+            text = Strings.settings_project_github()
+            icon = "msg_link"
+            linkAlias = "github"
+
+            onClick { withActivity { Browser.openUrl(it, REPOSITORY_URL) } }
+        }
+
+        text {
+            text = Strings.settings_project_support()
+            icon = "media_like_active"
+            accent = true
+            linkAlias = "support"
+
+            onClick { openSupport() }
+        }
+    }
+
+    private fun openSupport() = runOnMainThread {
+        val fragment = LaunchActivity.getSafeLastFragment()
+            ?: return@runOnMainThread
+
+        val accountId = UserConfig.selectedAccount
+
+        SupportBottomSheet.open(fragment, accountId, UserConfig.getInstance(accountId).currentUser)
     }
 
     private fun withActivity(block: (Activity) -> Unit) = runOnMainThread {
