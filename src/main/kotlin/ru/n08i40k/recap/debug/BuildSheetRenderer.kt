@@ -32,13 +32,13 @@ internal object BuildSheetRenderer {
             onStats = {}
         )
 
-        save(activity, options, "build-fast")
+        save(activity, options, "build-normal")
 
         val slider = (0 until options.childCount)
             .map(options::getChildAt)
             .first { it is SlideChooseView }
 
-        for ((position, name) in listOf(0.5f to "build-normal", 0.95f to "build-full")) {
+        for ((position, name) in listOf(0.05f to "build-fast", 0.95f to "build-full")) {
             for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
                 val now = SystemClock.uptimeMillis()
                 val event = MotionEvent.obtain(

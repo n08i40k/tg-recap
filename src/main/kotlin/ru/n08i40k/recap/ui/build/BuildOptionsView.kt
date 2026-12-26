@@ -50,7 +50,7 @@ internal class BuildOptionsView(
     private class ScopeRow(val strip: HistoryStripView, val status: TextView)
 
     private val modes = if (opensRecap) Mode.entries else Mode.entries - Mode.FAST
-    private var mode = modes.first()
+    private var mode = Mode.NORMAL
 
     private val chips = LinearLayout(context)
     private val people: ScopeRow
