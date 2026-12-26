@@ -1,0 +1,87 @@
+package ru.n08i40k.recap.recap
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import ru.n08i40k.recap.core.month.monthOf
+import ru.n08i40k.recap.core.report.RecapPeriod
+import ru.n08i40k.recap.core.report.RecapReport
+import ru.n08i40k.recap.storage.AccountStatsStorage
+import ru.n08i40k.recap.storage.HiddenChats
+import ru.n08i40k.recap.storage.MonthStorage
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+class RecapRepository(
+    private val storage: MonthStorage
+) {
+    private companion object {
+        val FRESHNESS: Duration = Duration.ofMinutes(10)
+    }
+
+    private val collectedAccounts = HashMap<Int, CollectedAccount>()
+    private val mutex = Mutex()
+
+    suspend fun deleteAll() = mutex.withLock {
+        collectedAccounts.clear()
+        storage.deleteAll()
+        FirstMessages.clear()
+        ReceivedGifts.clear()
+    }
+
+    suspend fun load(
+        accountId: Int,
+        ownerUserId: Long,
+        period: RecapPeriod? = null,
+        chatId: Long? = null,
+        onProgress: (done: Int, total: Int) -> Unit
+    ): RecapReport = mutex.withLock {
+        val account = findAccount(accountId, ownerUserId, onProgress)
+
+        val today = account.now.atZone(account.zone).toLocalDate()
+
+        val requested = period ?: RecapPeriod.default(today)
+        val loader = ReportLoader(storage)
+
+        if (chatId != null)
+            return@withLock loader.loadChat(account, resolve(requested, account, today), chatId)
+
+        loader.load(account, resolve(requested, account, today), HiddenChats.get(ownerUserId))
+            .copy(account = AccountStatsStorage.load(ownerUserId, requested))
+    }
+
+    suspend fun findMonths(ownerUserId: Long): List<Int> =
+        storage.findMonths(ownerUserId, ZoneId.systemDefault())
+
+    private suspend fun resolve(
+        period: RecapPeriod,
+        account: CollectedAccount,
+        today: LocalDate
+    ): RecapPeriod {
+        if (period != RecapPeriod.ALL_TIME)
+            return period
+
+        val firstMonth = storage.findMonths(account.ownerUserId, account.zone).firstOrNull()
+            ?: monthOf(today.year, today.monthValue)
+
+        return RecapPeriod.allTime(LocalDate.of(firstMonth / 12, firstMonth % 12 + 1, 1), today)
+    }
+
+    suspend fun collect(
+        accountId: Int,
+        ownerUserId: Long,
+        onProgress: (done: Int, total: Int) -> Unit
+    ): CollectedAccount = mutex.withLock { findAccount(accountId, ownerUserId, onProgress) }
+
+    private suspend fun findAccount(
+        accountId: Int,
+        ownerUserId: Long,
+        onProgress: (done: Int, total: Int) -> Unit
+    ): CollectedAccount =
+        collectedAccounts[accountId]
+            ?.takeIf { it.ownerUserId == ownerUserId }
+            ?.takeIf { Duration.between(it.now, Instant.now()) < FRESHNESS }
+            ?: CacheCollector(accountId, storage).collect(onProgress)
+                .also { collectedAccounts[accountId] = it }
+}

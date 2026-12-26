@@ -1,0 +1,69 @@
+package ru.n08i40k.recap.recap
+
+import org.telegram.messenger.UserConfig
+import ru.n08i40k.recap.cache.CacheDatabase
+import ru.n08i40k.recap.cache.CacheMessageReader
+import ru.n08i40k.recap.cache.DialogCatalog
+import ru.n08i40k.recap.cache.HistoryCoverageReader
+import ru.n08i40k.recap.cache.MessageFactMapper
+import ru.n08i40k.recap.core.account.LoginEvent
+import ru.n08i40k.recap.core.account.LoginMessageParser
+import ru.n08i40k.recap.core.chat.ChatInfo
+import ru.n08i40k.recap.core.month.ChatHistoryBuilder
+import ru.n08i40k.recap.core.text.MessageTone
+import ru.n08i40k.recap.storage.MonthStorage
+import java.time.Instant
+import java.time.ZoneId
+
+class CollectedAccount(
+    val ownerUserId: Long,
+    val zone: ZoneId,
+    val now: Instant,
+    val chats: List<ChatInfo>,
+)
+
+class CacheCollector(
+    private val accountId: Int,
+    private val storage: MonthStorage
+) {
+    private companion object {
+        const val SERVICE_NOTIFICATIONS_ID = 777000L
+    }
+
+    suspend fun collect(
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }
+    ): CollectedAccount = CacheDatabase.use(accountId) { database ->
+        val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+        val zone = ZoneId.systemDefault()
+        val now = Instant.now()
+
+        val reader = CacheMessageReader(database, MessageFactMapper(ownerUserId))
+        val chats = DialogCatalog(accountId).load(database)
+        val logins = ArrayList<LoginEvent>()
+        val tone = MessageTone()
+
+        for ((index, chat) in chats.withIndex()) {
+            onProgress(index, chats.size)
+
+            val history = ChatHistoryBuilder(chat.type, zone, tone)
+
+            for (dialogId in chat.sourceIds) {
+                reader.read(dialogId, 0, now.epochSecond.toInt()) { fact ->
+                    history.add(fact, dialogId)
+
+                    if (dialogId == SERVICE_NOTIFICATIONS_ID)
+                        LoginMessageParser.parse(fact.text, fact.date)?.let(logins::add)
+                }
+            }
+
+            val coverages = chat.sourceIds.map { HistoryCoverageReader.read(database, it) }
+            val months = history.build(coverages, now.epochSecond.toInt())
+
+            storage.save(ownerUserId, chat.id, zone, months)
+        }
+
+        storage.saveLogins(ownerUserId, logins)
+
+        CollectedAccount(ownerUserId, zone, now, chats)
+    }
+}

@@ -1,0 +1,55 @@
+package ru.n08i40k.recap.debug
+
+import android.app.Activity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import ru.n08i40k.recap.Plugin
+import ru.n08i40k.recap.core.palette.ThemeColors
+import ru.n08i40k.recap.core.report.RecapPeriod
+import ru.n08i40k.recap.download.DownloadMode
+import ru.n08i40k.recap.download.DownloadState
+import ru.n08i40k.recap.util.Logger
+
+internal object DebugTasks {
+    fun forgetReport() = launch("forget") { Plugin.getInstance().recapRepository.deleteAll() }
+
+    fun compareWithServer(accountId: Int) = launch("server") { ServerProbe(accountId).run() }
+
+    fun download(accountId: Int, maxChats: Int, period: RecapPeriod?) = launch("download") {
+        val manager = Plugin.getInstance().downloadManager
+        val startedAt = System.currentTimeMillis()
+
+        manager.start(accountId, DownloadMode.PEOPLE_AND_OWN, period, maxChats)
+
+        var lastDone = -1
+
+        manager.state
+            .onEach { state ->
+                if (state is DownloadState.Running && state.progress.doneChats != lastDone) {
+                    lastDone = state.progress.doneChats
+                    Logger.info("[Download] ${state.progress}")
+                }
+            }
+            .first { it !is DownloadState.Running }
+            .let { Logger.info("[Download] $it in ${(System.currentTimeMillis() - startedAt) / 1000} s") }
+    }
+
+    fun buildReport(accountId: Int) = launch("report") { ReportProbe.run(accountId) }
+
+    fun renderCards(accountId: Int, colors: ThemeColors, shots: String) =
+        launch("render") { CardRenderer.render(accountId, colors, shots) }
+
+    fun renderBuildSheet(activity: Activity) =
+        launch("render") { BuildSheetRenderer.render(activity) }
+
+    private fun launch(name: String, block: suspend () -> Unit) {
+        Plugin.getInstance().backgroundScope.launch {
+            try {
+                block()
+            } catch (e: Throwable) {
+                Logger.info("[Debug] $name failed: ${e.stackTraceToString()}")
+            }
+        }
+    }
+}

@@ -1,0 +1,153 @@
+package ru.n08i40k.recap.download
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.telegram.messenger.ApplicationLoader
+import org.telegram.messenger.UserConfig
+import org.telegram.tgnet.ConnectionsManager
+import ru.n08i40k.recap.cache.CacheInvalidatedException
+import ru.n08i40k.recap.core.report.RecapPeriod
+import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.RecapRepository
+import ru.n08i40k.recap.storage.AccountStatsStorage
+import ru.n08i40k.recap.storage.MonthStorage
+import ru.n08i40k.recap.util.BulletinHelper
+import ru.n08i40k.recap.util.Logger
+
+class DownloadManager(
+    private val scope: CoroutineScope,
+    private val storage: MonthStorage,
+    private val repository: RecapRepository,
+    private val responseCache: ResponseCache?
+) {
+    private companion object {
+        const val PAUSE_CHECK_MS = 500L
+    }
+
+    private val mutableState = MutableStateFlow<DownloadState>(DownloadState.Idle)
+    val state: StateFlow<DownloadState> = mutableState.asStateFlow()
+
+    var period: RecapPeriod? = null
+        private set
+
+    @Volatile
+    private var isPaused = false
+    private var job: Job? = null
+
+    @Synchronized
+    fun start(
+        accountId: Int,
+        mode: DownloadMode,
+        period: RecapPeriod? = null,
+        maxChats: Int = Int.MAX_VALUE
+    ) {
+        if (job?.isActive == true)
+            return
+
+        isPaused = false
+        this.period = period
+        mutableState.value = DownloadState.Running(accountId, DownloadProgress())
+
+        job = scope.launch {
+            mutableState.value = try {
+                val skippedChats = download(accountId, mode, period, maxChats)
+                BulletinHelper.success(Strings.build_done())
+
+                DownloadState.Finished(accountId, skippedChats)
+            } catch (_: CacheInvalidatedException) {
+                DownloadState.Failed(accountId)
+            } catch (e: RequestException) {
+                Logger.info("[Download] stopped: ${e.reason}")
+                DownloadState.Failed(accountId)
+            }
+        }
+    }
+
+    fun setPaused(isPaused: Boolean) {
+        this.isPaused = isPaused
+        updateProgress { it.copy(isPaused = isPaused) }
+    }
+
+    @Synchronized
+    fun stop() {
+        job?.cancel()
+        mutableState.value = DownloadState.Idle
+    }
+
+    private suspend fun download(
+        accountId: Int,
+        mode: DownloadMode,
+        requestedPeriod: RecapPeriod?,
+        maxChats: Int
+    ): Int {
+        val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+        val account = repository.collect(accountId, ownerUserId) { _, _ -> }
+        val today = account.now.atZone(account.zone).toLocalDate()
+
+        val requester = TelegramRequester(
+            accountId,
+            responseCache,
+            awaitAllowed = { awaitAllowed(accountId) },
+            onWait = { seconds -> updateProgress { it.copy(waitSeconds = seconds) } },
+            onSent = { count -> updateProgress { it.copy(sentRequests = count) } }
+        )
+
+        val period = requestedPeriod ?: RecapPeriod.default(today)
+        val lastDate = period.endExclusive.atStartOfDay(account.zone).toEpochSecond() - 1
+
+        val accountStats = AccountStatsDownloader(
+            requester,
+            fromDate = period.start.atStartOfDay(account.zone).toEpochSecond().toInt(),
+            toDate = minOf(account.now.epochSecond, lastDate).toInt()
+        ).download()
+
+        AccountStatsStorage.save(ownerUserId, period, accountStats)
+
+        val downloader = HistoryDownloader(
+            accountId,
+            account,
+            period,
+            storage,
+            requester
+        ) { done, total, chatFraction ->
+            updateProgress {
+                it.copy(
+                    doneChats = done,
+                    totalChats = total,
+                    chatFraction = chatFraction
+                )
+            }
+        }
+
+        return downloader.download(mode, maxChats)
+    }
+
+    private suspend fun awaitAllowed(accountId: Int) {
+        while (isPaused || isClientInBackground() || !isConnected(accountId))
+            delay(PAUSE_CHECK_MS)
+    }
+
+    private fun isClientInBackground(): Boolean =
+        ApplicationLoader.mainInterfacePaused || ApplicationLoader.mainInterfaceStopped
+
+    private fun isConnected(accountId: Int): Boolean {
+        val state = ConnectionsManager.getInstance(accountId).connectionState
+
+        return state == ConnectionsManager.ConnectionStateConnected
+                || state == ConnectionsManager.ConnectionStateUpdating
+    }
+
+    private fun updateProgress(change: (DownloadProgress) -> DownloadProgress) =
+        mutableState.update { state ->
+            if (state is DownloadState.Running)
+                state.copy(progress = change(state.progress))
+            else
+                state
+        }
+}

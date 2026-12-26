@@ -1,0 +1,29 @@
+# Python-generated files
+__pycache__/
+.ruff_cache/
+*.py[oc]
+/dist
+/wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Gradle / Android
+*.iml
+.gradle
+/build
+/classes.dex
+/.idea/
+/.kotlin/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Misc
+.DS_Store
+/tmp/
+
+# performance reports
+/perf

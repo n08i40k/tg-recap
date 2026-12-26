@@ -1,0 +1,355 @@
+package ru.n08i40k.recap.ui.player
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.DialogInterface
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.Window
+import android.view.WindowManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.FlagSecureReason
+import org.telegram.messenger.NotificationCenter
+import org.telegram.messenger.NotificationCenter.NotificationCenterDelegate
+import org.telegram.messenger.SharedConfig
+import org.telegram.messenger.UserConfig
+import org.telegram.tgnet.TLRPC
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.Components.AvatarDrawable
+import ru.n08i40k.recap.Plugin
+import ru.n08i40k.recap.cache.CacheInvalidatedException
+import ru.n08i40k.recap.core.month.MessageRef
+import ru.n08i40k.recap.core.palette.CardPalette
+import ru.n08i40k.recap.core.palette.RecapPalette
+import ru.n08i40k.recap.core.report.RecapReport
+import ru.n08i40k.recap.event.eject.EjectNotifier
+import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.FirstMessages
+import ru.n08i40k.recap.recap.ReceivedGifts
+import ru.n08i40k.recap.storage.HiddenChats
+import ru.n08i40k.recap.ui.card.CardBackground
+import ru.n08i40k.recap.ui.card.CardEnvironment
+import ru.n08i40k.recap.ui.card.CardLabels
+import ru.n08i40k.recap.ui.card.IntroCard
+import ru.n08i40k.recap.ui.card.NewPeopleCard
+import ru.n08i40k.recap.ui.card.PeerDirectory
+import ru.n08i40k.recap.ui.card.RecapCard
+import ru.n08i40k.recap.ui.card.TelegramPeerDirectory
+import ru.n08i40k.recap.ui.card.createPlayerCards
+import ru.n08i40k.recap.ui.card.currentThemeColors
+import ru.n08i40k.recap.ui.share.ShareSheet
+import ru.n08i40k.recap.ui.stats.StatsFragment
+import ru.n08i40k.recap.util.Logger
+import ru.n08i40k.recap.util.runOnMainThread
+
+internal class RecapPlayerDialog private constructor(
+    private val activity: Activity,
+    private val accountId: Int,
+    private val options: PlayerOptions
+) : Dialog(activity), EjectNotifier.Delegate {
+    companion object {
+        private const val PRELOADED_CHATS = 20
+        private const val FIRST_SHARED_KEY = "volume"
+
+        fun open(activity: Activity, accountId: Int, options: PlayerOptions = PlayerOptions()) {
+            if (SharedConfig.appLocked || activity.isFinishing)
+                return
+
+            RecapPlayerDialog(activity, accountId, options).show()
+        }
+    }
+
+    private class Content(
+        val report: RecapReport,
+        val peers: PeerDirectory,
+        val firstMessages: Map<Long, String>,
+        val gifts: List<TLRPC.Document>,
+        val pattern: Bitmap?,
+    )
+
+    private val playerView = RecapPlayerView(
+        context,
+        recapPalette().card(0.0),
+        options,
+        ::dismiss,
+        ::share,
+        ::hide,
+        ::openStats,
+        ::applySystemBars
+    )
+
+    private val themeObserver = NotificationCenterDelegate { _, _, _ -> onThemeChanged() }
+
+    private var content: Content? = null
+    private var loading: Job? = null
+    private var shareSheet: ShareSheet? = null
+    private var unsubscribeFromEject: (() -> Unit)? = null
+    private var flagSecure: FlagSecureReason? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        super.onCreate(savedInstanceState)
+
+        setContentView(playerView)
+
+        window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            decorView.setPadding(0, 0, 0, 0)
+            setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT
+            )
+            addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            drawBehindSystemBars(this)
+
+            flagSecure = FlagSecureReason(this) { !AndroidUtilities.allowScreenCapture() }
+        }
+
+        applySystemBars(recapPalette().card(0.0))
+        load()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun drawBehindSystemBars(window: Window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            window.isNavigationBarContrastEnforced = false
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+    }
+
+    private fun applySystemBars(palette: CardPalette) {
+        AndroidUtilities.setLightStatusBar(this, !palette.isDark)
+        AndroidUtilities.setLightNavigationBar(this, !palette.isDark)
+    }
+
+    private fun recapPalette() = RecapPalette(
+        options.themeColors ?: currentThemeColors()
+    )
+
+    private fun load() {
+        val plugin = Plugin.getInstance()
+        val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+
+        loading = plugin.backgroundScope.launch {
+            try {
+                val report = plugin.recapRepository
+                    .load(accountId, ownerUserId, options.period) { done, total ->
+                        playerView.post { playerView.showProgress(done / total.toFloat()) }
+                    }
+                    .let(options.prepareReport)
+
+                val peers = options.peers ?: TelegramPeerDirectory.load(
+                    accountId,
+                    chatIdsOf(report)
+                )
+
+                val firstMessages = async {
+                    if (options.peers == null)
+                        FirstMessages(accountId).load(NewPeopleCard.shownIds(report.people.top))
+                    else
+                        emptyMap()
+                }
+
+                val gifts = async {
+                    if ((report.account?.gifts ?: 0) > 0)
+                        ReceivedGifts(accountId).load(report.period)
+                    else
+                        emptyList()
+                }
+
+                val loaded = Content(
+                    report,
+                    peers,
+                    firstMessages.await(),
+                    gifts.await(),
+                    CardBackground.loadPattern()
+                )
+
+                runOnMainThread {
+                    content = loaded
+                    showContent()
+                }
+            } catch (_: CacheInvalidatedException) {
+                runOnMainThread { dismiss() }
+            }
+        }
+    }
+
+    private fun chatIdsOf(report: RecapReport): List<Long> =
+        report.people.top.map { it.chatId } +
+                report.people.bestByMonth.values +
+                listOfNotNull(report.text.longestMessage?.dialogId) +
+                report.groups.top.take(PRELOADED_CHATS).map { it.chatId } +
+                report.calls.top.take(PRELOADED_CHATS).map { it.chatId }
+
+    private fun share(card: RecapCard) {
+        val content = content
+            ?: return
+
+        playerView.isPaused = true
+
+        shareSheet = ShareSheet(
+            activity,
+            accountId,
+            content.report,
+            content.peers,
+            content.gifts,
+            recapPalette(),
+            content.pattern,
+            card.key.takeIf { card !is IntroCard } ?: FIRST_SHARED_KEY,
+            onShared = ::dismiss
+        ).apply {
+            setOnDismissListener(DialogInterface.OnDismissListener { playerView.isPaused = false })
+            show()
+        }
+    }
+
+    private fun openMessage(message: MessageRef, cardKey: String) {
+        dismiss()
+
+        ReturnButton.openChat(activity, message) {
+            open(activity, accountId, PlayerOptions(period = options.period, firstKey = cardKey))
+        }
+    }
+
+    private fun openStats() {
+        dismiss()
+        StatsFragment.open(accountId, options.period)
+    }
+
+    private fun hide(card: RecapCard) {
+        val content = content
+            ?: return
+
+        playerView.isPaused = true
+
+        val names = card.peerIds
+            .map { Strings.player_hide_item(content.peers.nameOf(it)) }
+            .toTypedArray<CharSequence>()
+
+        AlertDialog.Builder(context)
+            .setTitle(Strings.player_hide_title())
+            .setItems(names) { _, index ->
+                HiddenChats.add(
+                    UserConfig.getInstance(accountId).clientUserId,
+                    card.peerIds[index]
+                )
+                load()
+            }
+            .setNegativeButton(Strings.dialog_cancel(), null)
+            .show()
+            .setOnDismissListener(DialogInterface.OnDismissListener { playerView.isPaused = false })
+    }
+
+    private fun showContent() {
+        val content = content
+            ?: return
+
+        if (!isShowing)
+            return
+
+        val labels = CardLabels(content.report.period)
+        val environment =
+            CardEnvironment(
+                accountId,
+                content.report,
+                recapPalette(),
+                content.peers,
+                labels,
+                content.firstMessages,
+                content.gifts,
+                ::openMessage.takeIf { accountId == UserConfig.selectedAccount }
+            )
+        val cards = createPlayerCards(environment)
+
+        Logger.info(
+            "[Player] cards: ${cards.joinToString { it.key }}; " +
+                    "first messages: ${content.firstMessages.size}; gifts: ${content.gifts.size}"
+        )
+
+        if (cards.isEmpty()) {
+            playerView.showMessage(Strings.player_empty())
+            return
+        }
+
+        val user = UserConfig.getInstance(accountId).currentUser
+
+        val header = RecapPlayerView.Header(
+            Strings.player_title(labels.periodName),
+            subtitleOf(content.report)
+        ) { it.setForUserOrChat(user, AvatarDrawable(user)) }
+
+        val firstIndex = cards.indexOfFirst { it.key == options.firstKey }
+            .takeIf { it >= 0 }
+            ?: options.firstCard
+
+        playerView.showCards(cards, header, content.pattern, firstIndex)
+    }
+
+    private fun subtitleOf(report: RecapReport): String {
+        val completeness = report.completeness
+
+        return if (completeness.partialChats + completeness.unknownChats > 0)
+            Strings.player_subtitle_cache(completeness.daysWithData)
+        else
+            Strings.player_subtitle_full(completeness.daysWithData)
+    }
+
+    private fun onThemeChanged() {
+        playerView.setStartPalette(recapPalette().card(0.0))
+        showContent()
+    }
+
+    override fun onStart() {
+        super.onStart()
+
+        unsubscribeFromEject = EjectNotifier.subscribe(this)
+        flagSecure?.attach()
+        NotificationCenter.getGlobalInstance()
+            .addObserver(themeObserver, NotificationCenter.didSetNewTheme)
+    }
+
+    override fun onStop() {
+        NotificationCenter.getGlobalInstance()
+            .removeObserver(themeObserver, NotificationCenter.didSetNewTheme)
+        loading?.cancel()
+        shareSheet?.dismiss()
+        flagSecure?.detach()
+        unsubscribeFromEject?.invoke()
+        unsubscribeFromEject = null
+
+        super.onStop()
+    }
+
+    // код-пароль открывается поверх плеера и забирает фокус
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+
+        if (SharedConfig.appLocked)
+            dismiss()
+    }
+
+    override fun onEject() = runOnMainThread { dismiss() }
+}

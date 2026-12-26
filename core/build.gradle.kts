@@ -1,0 +1,36 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace = "ru.n08i40k.recap.core"
+
+    compileSdk {
+        version = release(providers.gradleProperty("targetSdkMajor").get().toInt()) {
+            minorApiLevel = providers.gradleProperty("targetSdkMinor").get().toInt()
+        }
+    }
+
+    defaultConfig {
+        minSdk = providers.gradleProperty("minSdkMajor").get().toInt()
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_11)
+    }
+}
+
+dependencies {
+    implementation(libs.jetbrains.kotlin.stdlib)
+
+    testImplementation(libs.junit)
+}

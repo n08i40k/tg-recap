@@ -1,0 +1,80 @@
+package ru.n08i40k.recap.core.share
+
+import ru.n08i40k.recap.core.report.RecapReport
+
+data class ShareOptions(
+    val showsNames: Boolean = false,
+    val showsWords: Boolean = false,
+    val showsLogins: Boolean = false,
+    val showsAccount: Boolean = false,
+    val showsExactNumbers: Boolean = true,
+    val showsSelf: Boolean = true,
+)
+
+object Redactor {
+    fun redact(report: RecapReport, options: ShareOptions): RecapReport {
+        var redacted = report.copy(
+            // ссылки на сообщения раскрывают чат и на картинках не нужны
+            text = report.text.copy(longestMessage = null),
+            expression = report.expression.copy(mostReactedMessage = null)
+        )
+
+        if (!options.showsNames)
+            redacted = hideChats(redacted)
+
+        if (!options.showsWords)
+            redacted = hideWords(redacted)
+
+        if (!options.showsLogins)
+            redacted = redacted.copy(logins = emptyList())
+
+        if (!options.showsAccount)
+            redacted = redacted.copy(account = null)
+
+        return redacted
+    }
+
+    private fun hideChats(report: RecapReport): RecapReport {
+        // скрытые люди в конце, чтобы в нумерации на карточках не было пропусков
+        val personIds = report.people.top.sortedBy { it.isNameHidden }.map { it.chatId } +
+                report.calls.top.map { it.chatId }
+        val groupIds = report.groups.top.map { it.chatId }
+
+        val aliases = personIds.distinct()
+            .mapIndexed { index, id -> id to index + 1L }
+            .toMap() +
+                groupIds.distinct().mapIndexed { index, id -> id to -(index + 1L) }
+
+        fun aliasOf(id: Long): Long =
+            aliases[id] ?: 0L
+
+        return report.copy(
+            people = report.people.copy(
+                top = report.people.top.map { it.copy(chatId = aliasOf(it.chatId)) },
+                bestByMonth = report.people.bestByMonth.mapValues { aliasOf(it.value) }
+            ),
+            calls = report.calls.copy(
+                longest = report.calls.longest?.let { it.copy(chatId = aliasOf(it.chatId)) },
+                top = report.calls.top.map { it.copy(chatId = aliasOf(it.chatId)) }
+            ),
+            groups = report.groups.copy(
+                top = report.groups.top.map { it.copy(chatId = aliasOf(it.chatId)) },
+                forwardSources = emptyList()
+            )
+        )
+    }
+
+    private fun hideWords(report: RecapReport): RecapReport =
+        report.copy(
+            text = report.text.copy(
+                favoriteWords = emptyList(),
+                signatureWords = emptyList(),
+                wordByMonth = emptyMap(),
+                phrases = emptyList()
+            ),
+            media = report.media.copy(
+                performers = emptyList(),
+                domains = emptyList()
+            )
+        )
+}
