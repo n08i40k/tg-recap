@@ -4,7 +4,7 @@ import android.content.Context
 import org.telegram.messenger.ApplicationLoader
 
 object HiddenChats {
-    private const val PREFERENCES_NAME = "tg-recap"
+    private const val PREFERENCES_NAME = "recap"
     private const val KEY_PREFIX = "hidden_chats_"
 
     private val preferences

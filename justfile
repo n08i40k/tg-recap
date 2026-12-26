@@ -107,7 +107,7 @@ profile SECONDS="10" PACKAGE=PROFILE_PACKAGE: (_require "adb")
     set -euo pipefail
 
     pid=$(adb shell pidof '{{ PACKAGE }}') || { echo "{{ PACKAGE }} is not running" >&2; exit 1; }
-    remote=/data/local/tmp/tg-recap-simpleperf.data
+    remote=/data/local/tmp/recap-simpleperf.data
 
     adb shell su -c "simpleperf record -p $pid -g -f 2000 --duration {{ SECONDS }} -o $remote"
     adb shell su -c "chmod 644 $remote"

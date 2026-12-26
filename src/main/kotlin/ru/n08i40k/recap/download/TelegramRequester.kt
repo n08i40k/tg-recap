@@ -35,7 +35,7 @@ internal class TelegramRequester(
         const val MAX_PAUSE_MS = 3_000L
         const val REQUESTS_TO_SPEED_UP = 40
 
-        const val PREFERENCES_NAME = "tg-recap"
+        const val PREFERENCES_NAME = "recap"
         const val FLOOD_KEY_PREFIX = "flood_until_"
 
         val FLOOD_REGEX = Regex("""FLOOD_(?:PREMIUM_)?WAIT_(\d+)""")

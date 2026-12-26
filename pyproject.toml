@@ -1,5 +1,5 @@
 [project]
-name = "tg-recap"
+name = "recap"
 version = "0.1.0"
 description = "exteraGram plugin with a yearly recap of your Telegram"
 requires-python = ">=3.14"

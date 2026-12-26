@@ -46,7 +46,7 @@ typealias LogReceiver = ValueCallback<String>
 @OptIn(ExperimentalAtomicApi::class)
 class Plugin {
     companion object {
-        const val ID = "tg-recap"
+        const val ID = "recap"
 
         private const val HANDLE_KEY = "ru.n08i40k.recap.handle"
         private const val INJECT_LOCK_KEY = "ru.n08i40k.recap.injectLock"

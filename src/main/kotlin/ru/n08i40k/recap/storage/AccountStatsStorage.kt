@@ -7,7 +7,7 @@ import ru.n08i40k.recap.core.account.AccountStats
 import ru.n08i40k.recap.core.report.RecapPeriod
 
 object AccountStatsStorage {
-    private const val PREFERENCES_NAME = "tg-recap-account"
+    private const val PREFERENCES_NAME = "recap-account"
 
     private val preferences
         get() = ApplicationLoader.applicationContext

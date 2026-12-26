@@ -16,7 +16,7 @@ abstract class RecapDatabase : RoomDatabase() {
     abstract fun storedLoginDao(): StoredLoginDao
 
     companion object {
-        private const val NAME = "tg-recap"
+        private const val NAME = "recap"
 
         fun open(): RecapDatabase =
             Room.databaseBuilder(

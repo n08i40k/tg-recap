@@ -21,7 +21,7 @@ from ui.bulletin import BulletinHelper
 
 # fmt: off
 
-__id__ = "tg-recap"
+__id__ = "recap"
 __name__ = "Recap"
 __description__ = "Итоги года в Telegram: сообщения, люди, слова и привычки"
 __author__ = "@n08i40k_extera"
@@ -276,7 +276,7 @@ class TgRecapPlugin(BasePlugin):
                 self._load_log = None
 
     def on_plugin_load(self):
-        threading.Thread(target=self._load, name="tg-recap-load", daemon=True).start()
+        threading.Thread(target=self._load, name="recap-load", daemon=True).start()
 
     def on_plugin_unload(self):
         klass, self.klass = self.klass, None
