@@ -73,7 +73,7 @@ internal class RhythmCard private constructor(
         .apply { textAlign = Paint.Align.CENTER }
 
     private val peakName =
-        Label(labels.fullWeekday(peakDay), 18f, palette.text, align = Paint.Align.CENTER, maxWidth = 106f)
+        Label(labels.fullWeekday(peakDay), 16f, palette.text, align = Paint.Align.CENTER, maxWidth = 106f)
 
     private val note = run {
         val share = labels.percent(environment.report.rhythm.shareByDayPart.getValue(DayPart.NIGHT))

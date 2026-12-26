@@ -11,7 +11,8 @@
  *
  * Общая опция: --serial SERIAL (устройство adb).
  *
- * Сервер слушает порт 42690 на устройстве, порт пробрасывается через adb forward.
+ * Сервер слушает на устройстве порт 42690 или абстрактный сокет exteragram_devserver
+ * (зависит от версии клиента), adb forward пробрасывает его на локальный порт 42690.
  * Протокол: клиент шлёт JSON-объекты {"@": action, "#": id, ...args}, сервер
  * отвечает потоком JSON-объектов с тем же "#".
  */
@@ -28,6 +29,7 @@ import { parseArgs } from "node:util";
 import { describeSizes, embedSource } from "./embed-assets.mjs";
 
 const PORT = 42690;
+const SOCKET_NAME = "exteragram_devserver";
 const TIMEOUT = 60_000;
 const RETRY_DELAY = 2_000;
 
@@ -41,7 +43,10 @@ function forwardPort(serial) {
   const adb = (...args) => execFileSync("adb", [...(serial ? ["-s", serial] : []), ...args], { stdio: "pipe" });
 
   adb("wait-for-device");
-  adb("forward", `tcp:${PORT}`, `tcp:${PORT}`);
+
+  // новые версии клиента слушают абстрактный сокет, старые — порт
+  const hasSocket = adb("shell", "cat /proc/net/unix").toString().includes(`@${SOCKET_NAME}`);
+  adb("forward", `tcp:${PORT}`, hasSocket ? `localabstract:${SOCKET_NAME}` : `tcp:${PORT}`);
 }
 
 function pluginId(source) {

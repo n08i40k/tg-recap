@@ -140,8 +140,11 @@ internal class RecapPlayerDialog private constructor(
     }
 
     private fun applySystemBars(palette: CardPalette) {
-        AndroidUtilities.setLightStatusBar(this, !palette.isDark)
-        AndroidUtilities.setLightNavigationBar(this, !palette.isDark)
+        val decorView = window?.decorView
+            ?: return
+
+        AndroidUtilities.setLightStatusBar(decorView, !palette.isDark)
+        AndroidUtilities.setLightNavigationBar(decorView, !palette.isDark)
     }
 
     private fun recapPalette() = RecapPalette(

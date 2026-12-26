@@ -26,7 +26,7 @@ __name__ = "Recap"
 __description__ = "Итоги года в Telegram: сообщения, люди, слова и привычки"
 __author__ = "@n08i40k_extera"
 __version__ = "0.1.0"
-__min_version__ = "13.1.1"
+__min_version__ = "12.1.1"
 
 # Core constants
 

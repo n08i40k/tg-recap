@@ -32,9 +32,9 @@ import ru.n08i40k.recap.storage.RecapDatabase
 import ru.n08i40k.recap.util.BulletinHelper
 import ru.n08i40k.recap.util.Logger
 import ru.n08i40k.recap.util.RefCounter
-import ru.n08i40k.recap.util.TESTED_CLIENT_VERSION
+import ru.n08i40k.recap.util.SUPPORTED_CLIENT_VERSIONS
 import ru.n08i40k.recap.util.getClientVersionName
-import ru.n08i40k.recap.util.isClientVersionTested
+import ru.n08i40k.recap.util.isClientVersionSupported
 import ru.n08i40k.shim.Shim
 import java.util.function.Supplier
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -162,9 +162,9 @@ class Plugin {
     )
 
     private fun onInject() {
-        if (!isClientVersionTested()) {
+        if (!isClientVersionSupported()) {
             BulletinHelper.info(
-                Strings.status_client_untested(getClientVersionName(), TESTED_CLIENT_VERSION)
+                Strings.status_client_unsupported(getClientVersionName(), SUPPORTED_CLIENT_VERSIONS)
             )
         }
 

@@ -182,7 +182,6 @@ class MessageFactMapper(
             is TLRPC.TL_messageEntityEmail,
             is TLRPC.TL_messageEntityPhone,
             is TLRPC.TL_messageEntityBankCard,
-            is TLRPC.TL_messageEntityTonAddress,
             is TLRPC.TL_messageEntityCode,
             is TLRPC.TL_messageEntityPre,
             is TLRPC.TL_messageEntitySpoiler,
@@ -193,6 +192,7 @@ class MessageFactMapper(
             is TLRPC.TL_messageEntityHashtag,
             is TLRPC.TL_messageEntityCashtag -> true
 
-            else -> false
+            // этот класс есть только в новых версиях клиента
+            else -> entity.javaClass.simpleName == "TL_messageEntityTonAddress"
         }
 }

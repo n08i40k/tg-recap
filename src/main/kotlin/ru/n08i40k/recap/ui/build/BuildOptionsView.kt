@@ -2,8 +2,11 @@ package ru.n08i40k.recap.ui.build
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -53,7 +56,7 @@ internal class BuildOptionsView(
     private val people: ScopeRow
     private val groups: ScopeRow
     private val others: ScopeRow
-    private val startButton = ButtonWithCounterView(context, null).setRound()
+    private val startButton = sheetButton(context, isFilled = true)
 
     init {
         orientation = VERTICAL
@@ -77,10 +80,15 @@ internal class BuildOptionsView(
             SlideChooseView(context).apply {
                 setNeedDivider(false)
                 setOptions(modes.indexOf(mode), *modes.map(::titleOf).toTypedArray())
-                setCallback { index ->
-                    mode = modes[index]
-                    showMode(isAnimated = true)
-                }
+                setCallback(object : SlideChooseView.Callback {
+                    override fun onOptionSelected(index: Int) {
+                        mode = modes[index]
+                        showMode(isAnimated = true)
+                    }
+
+                    // в старых версиях клиента у метода нет реализации по умолчанию
+                    override fun onTouchEnd() = Unit
+                })
             },
             LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         )
@@ -93,7 +101,7 @@ internal class BuildOptionsView(
         addView(startButton, sideParams(top = 6, height = dp(52)))
 
         if (opensRecap) {
-            val statsButton = ButtonWithCounterView(context, false, null).setRound().apply {
+            val statsButton = sheetButton(context, isFilled = false).apply {
                 setText(Strings.build_stats(), false)
                 setOnClickListener { onStats(period) }
             }
@@ -242,3 +250,13 @@ internal fun sheetText(
         if (isBold)
             typeface = AndroidUtilities.bold()
     }
+
+internal fun sheetButton(context: Context, isFilled: Boolean) =
+    ButtonWithCounterView(context, isFilled, null)
+        .apply {
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+            }
+        }

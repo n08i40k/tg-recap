@@ -35,7 +35,8 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
     private val statsAt = averageSlap.landsAt + 0.2f
 
     override val settledAt = statsAt + 1.8f
-    override val hapticBeats = charge.beats + HapticBeat(averageSlap.landsAt, 0.5f)
+    override val hapticBeats =
+        charge.beats + listOfNotNull(HapticBeat(averageSlap.landsAt, 0.5f).takeIf { volume.sentPerDay >= 1 })
 
     private val title =
         title(Strings.title_volume_lead(), Strings.title_volume_main(), LetterMotions.knockedBy(charge))
@@ -61,12 +62,11 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
         minOf(NUMBER_MAX_SIZE, byHeight, NUMBER_WIDTH / widest * 100f)
     }
 
-    private val average = Sticker(
-        listOf(Strings.card_volume_average(labels.number(volume.sentPerDay))),
-        34f,
-        colors.deep,
-        colors.die
-    )
+    private val averageText = volume.sentPerDay
+        .takeIf { it >= 1 }
+        ?.let { Strings.card_volume_average(labels.number(it)) }
+
+    private val average = averageText?.let { Sticker(listOf(it), 34f, colors.deep, colors.die) }
 
     private var numberValue = -1
     private var number = Sticker(listOf("0"), numberSize, colors.vivid, colors.die)
@@ -75,7 +75,7 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
         listOfNotNull(
             Strings.title_volume_lead(),
             labels.number(volume.sent),
-            Strings.card_volume_average(labels.number(volume.sentPerDay)),
+            averageText,
             "${Strings.card_volume_received()} ${labels.number(volume.received)}",
             bookLine()?.replace("*", "")
         ).joinToString(". ")
@@ -120,7 +120,7 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
 
         drawNumber(canvas, time, frame.tilt)
 
-        if (averageSlap.isVisible(time))
+        if (average != null && averageSlap.isVisible(time))
             average.draw(
                 canvas,
                 STAGE_WIDTH - SIDE - average.width / 2 - 8f,
@@ -156,8 +156,9 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
             else
                 TREMBLE * progress * progress
 
+        val hasLanded = average != null && time >= averageSlap.landsAt
         val nudge = 1 - springAt(time - averageSlap.landsAt + 1e-4f, 12f, 26f)
-        val push = if (time >= averageSlap.landsAt) nudge * 2.5f else 0f
+        val push = if (hasLanded) nudge * 2.5f else 0f
 
         sticker.draw(
             canvas,

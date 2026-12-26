@@ -23,7 +23,7 @@ internal object CardFonts {
         get() = AndroidUtilities.getTypeface("fonts/rcondensedbold.ttf")
 
     val display: Typeface
-        get() = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD)
+        get() = AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD) ?: medium
 }
 
 internal fun textPaint(size: Float, color: Int, typeface: Typeface): TextPaint =

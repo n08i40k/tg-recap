@@ -3,11 +3,9 @@ package ru.n08i40k.recap.ui.share
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
-import org.telegram.messenger.AccountInstance
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.MediaController
-import org.telegram.messenger.SendMessagesHelper
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.LaunchActivity
 import org.telegram.ui.Stories.recorder.StoryEntry
@@ -21,7 +19,7 @@ internal enum class ShareTarget(val needsActiveAccount: Boolean) {
     CHAT(true) {
         override fun send(accountId: Int, files: List<File>) {
             LaunchActivity.getSafeLastFragment()
-                ?.presentFragment(createDialogPicker { sendToChat(accountId, it, files) })
+                ?.presentFragment(createDialogPicker { MediaSender.send(accountId, it, files) })
         }
     },
 
@@ -92,36 +90,5 @@ internal enum class ShareTarget(val needsActiveAccount: Boolean) {
                 ApplicationLoader.getApplicationId() + ".provider",
                 file
             )
-
-        private fun sendToChat(accountId: Int, dialogId: Long, files: List<File>) {
-            val media = files.map { file ->
-                SendMessagesHelper.SendingMediaInfo().apply { path = file.path }
-            }
-
-            SendMessagesHelper.prepareSendingMedia(
-                AccountInstance.getInstance(accountId),
-                ArrayList(media),
-                dialogId,
-                null,
-                null,
-                null,
-                null,
-                false,
-                media.size > 1,
-                null,
-                true,
-                0,
-                0,
-                0,
-                false,
-                null,
-                null,
-                0L,
-                false,
-                0L,
-                0L,
-                null
-            )
-        }
     }
 }

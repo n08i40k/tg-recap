@@ -5,7 +5,6 @@ import android.content.Context
 import android.view.View
 import android.widget.LinearLayout
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 import ru.n08i40k.recap.download.DownloadProgress
 import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.util.dp
@@ -52,7 +51,7 @@ internal class BuildProgressView(
             sideParams(top = 14)
         )
 
-        val showButton = ButtonWithCounterView(context, null).setRound().apply {
+        val showButton = sheetButton(context, isFilled = true).apply {
             setText(Strings.build_show_now(), false)
             setOnClickListener { onShow() }
         }
@@ -68,7 +67,7 @@ internal class BuildProgressView(
     }
 
     private fun secondaryButton(title: String, onClick: () -> Unit) =
-        ButtonWithCounterView(context, false, null).setRound().apply {
+        sheetButton(context, isFilled = false).apply {
             setText(title, false)
             setOnClickListener { onClick() }
         }
