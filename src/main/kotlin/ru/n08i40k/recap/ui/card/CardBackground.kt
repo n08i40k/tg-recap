@@ -11,8 +11,8 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
 import org.telegram.messenger.SvgHelper
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.ui.Components.MotionBackgroundDrawable
 import ru.n08i40k.recap.core.palette.CardPalette
+import ru.n08i40k.recap.util.MotionGradient
 
 internal class CardBackground(
     palette: CardPalette,
@@ -25,8 +25,8 @@ internal class CardBackground(
 
         @WorkerThread
         fun loadPattern(): Bitmap? =
-            (Theme.getCachedWallpaperNonBlocking() as? MotionBackgroundDrawable)
-                ?.patternBitmap
+            Theme.getCachedWallpaperNonBlocking()
+                ?.let(MotionGradient::patternOf)
                 ?: SvgHelper.getBitmap(
                     R.raw.default_pattern,
                     AndroidUtilities.displaySize.x,
@@ -35,10 +35,7 @@ internal class CardBackground(
                 )
     }
 
-    private val gradient = palette.gradient.let {
-        MotionBackgroundDrawable(it[0], it[1], it[2], it[3], false)
-            .apply { setPhase(phase) }
-    }
+    private val gradient = MotionGradient.create(palette.gradient, phase)
 
     private val isPlain = palette.isPlain
     private val gradientPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
@@ -52,7 +49,7 @@ internal class CardBackground(
     fun draw(canvas: Canvas, width: Int, height: Int, alpha: Float = 1f) {
         bounds.set(0, 0, width, height)
         gradientPaint.alpha = (alpha * 255).toInt()
-        canvas.drawBitmap(gradient.bitmap, null, bounds, gradientPaint)
+        canvas.drawBitmap(gradient, null, bounds, gradientPaint)
 
         // клиент освобождает узор при смене обоев
         val pattern = pattern?.takeIf { !it.isRecycled && !isPlain }
