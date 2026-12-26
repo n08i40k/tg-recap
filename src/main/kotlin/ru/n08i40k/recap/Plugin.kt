@@ -29,6 +29,7 @@ import ru.n08i40k.recap.settings.PluginSettingsScreen
 import ru.n08i40k.recap.storage.LoggedOutDataCleaner
 import ru.n08i40k.recap.storage.MonthStorage
 import ru.n08i40k.recap.storage.RecapDatabase
+import ru.n08i40k.recap.ui.build.ProgressBubble
 import ru.n08i40k.recap.util.BulletinHelper
 import ru.n08i40k.recap.util.Logger
 import ru.n08i40k.recap.util.RefCounter
@@ -164,6 +165,7 @@ class Plugin {
         recapRepository,
         FileResponseCache.takeIf { BuildConfig.DEBUG }
     )
+    val progressBubble = ProgressBubble(backgroundScope, downloadManager)
 
     private fun onInject() {
         if (!isClientVersionSupported()) {
@@ -173,6 +175,7 @@ class Plugin {
         }
 
         LoggedOutDataCleaner(monthStorage, backgroundScope).start()
+        progressBubble.start()
 
         if (BuildConfig.DEBUG)
             DebugCommands.register()

@@ -52,12 +52,14 @@ class DownloadManager(
         this.request = request
 
         val accountId = request.accountId
-        mutableState.value = DownloadState.Running(accountId, DownloadProgress())
+        mutableState.value = DownloadState.Running(accountId, DownloadProgress(isCalculating = request.mode == null))
 
         job = scope.launch {
             mutableState.value = try {
-                val skippedChats = download(request)
-                BulletinHelper.success(Strings.build_done())
+                val skippedChats = run(request)
+
+                if (request.mode != null)
+                    BulletinHelper.success(Strings.build_done())
 
                 DownloadState.Finished(accountId, skippedChats)
             } catch (_: CacheInvalidatedException) {
@@ -80,14 +82,32 @@ class DownloadManager(
         mutableState.value = DownloadState.Idle
     }
 
-    private suspend fun download(request: DownloadRequest): Int {
-        val accountId = request.accountId
-
+    private suspend fun run(request: DownloadRequest): Int {
         if (request.subject is RecapSubject.Channel) {
             downloadChannel(request, request.subject.chatId)
             return 0
         }
 
+        val skippedChats = request.mode?.let { download(request, it) } ?: 0
+
+        calculate(request.accountId)
+
+        return skippedChats
+    }
+
+    // за долгую загрузку в кеше появляются новые сообщения
+    private suspend fun calculate(accountId: Int) {
+        val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+
+        repository.collect(accountId, ownerUserId) { done, total ->
+            updateProgress {
+                it.copy(doneChats = done, totalChats = total, chatFraction = 0f, isCalculating = true)
+            }
+        }
+    }
+
+    private suspend fun download(request: DownloadRequest, mode: DownloadMode): Int {
+        val accountId = request.accountId
         val ownerUserId = UserConfig.getInstance(accountId).clientUserId
         val account = repository.collect(accountId, ownerUserId) { _, _ -> }
         val today = account.now.atZone(account.zone).toLocalDate()
@@ -115,7 +135,7 @@ class DownloadManager(
         }
 
         return when (val subject = request.subject) {
-            RecapSubject.Account -> downloader.download(request.mode, request.maxChats)
+            RecapSubject.Account -> downloader.download(mode, request.maxChats)
             is RecapSubject.Person -> downloader.downloadPerson(subject.chatId)
             is RecapSubject.Channel -> error("channels are downloaded separately")
         }

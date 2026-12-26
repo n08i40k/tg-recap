@@ -13,16 +13,21 @@ import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.SlideChooseView
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.DownloadProgress
+import ru.n08i40k.recap.download.DownloadState
 import ru.n08i40k.recap.ui.build.BuildOptionsView
 import ru.n08i40k.recap.ui.build.BuildProgressView
 import ru.n08i40k.recap.ui.build.PairOptionsView
+import ru.n08i40k.recap.ui.build.ProgressBubbleView
 import ru.n08i40k.recap.util.Logger
+import ru.n08i40k.recap.util.dp
 import java.io.File
 import java.time.LocalDate
 
 internal object BuildSheetRenderer {
     private const val WIDTH = 1080
     private const val SETTLE_MS = 900L
+    private const val FRAMES = 40
+    private const val FRAME_MS = 45L
 
     suspend fun render(activity: Activity) = withContext(Dispatchers.Main) {
         val options = BuildOptionsView(
@@ -58,10 +63,30 @@ internal object BuildSheetRenderer {
             save(activity, options, name)
         }
 
-        val progress = BuildProgressView(activity, singleChatStatus = null, {}, {}, {})
+        val progress = BuildProgressView(activity, singleChatStatus = null, {}, {}, {}, {})
 
         progress.show(DownloadProgress(doneChats = 97, totalChats = 225, sentRequests = 400))
         save(activity, progress, "build-progress")
+
+        progress.show(DownloadProgress(doneChats = 97, totalChats = 225, isCalculating = true))
+        save(activity, progress, "build-calculating")
+
+        val bubbleStates = mapOf(
+            "running" to DownloadState.Running(0, DownloadProgress(doneChats = 97, totalChats = 225)),
+            "paused" to DownloadState.Running(
+                0,
+                DownloadProgress(doneChats = 97, totalChats = 225, isPaused = true)
+            ),
+            "waiting" to DownloadState.Running(0, DownloadProgress()),
+            "finished" to DownloadState.Finished(0, 0),
+            "failed" to DownloadState.Failed(0)
+        )
+
+        for ((name, state) in bubbleStates) {
+            val bubble = ProgressBubbleView(activity, {}, {}).apply { show(state) }
+
+            save(activity, bubble, "build-z-$name", dp(ProgressBubbleView.SIZE))
+        }
 
         val pairOptions = PairOptionsView(activity, RecapPeriod.default(LocalDate.now())) { _, _ -> }
 
@@ -69,10 +94,13 @@ internal object BuildSheetRenderer {
         Logger.info("[Render] all done")
     }
 
-    private suspend fun save(activity: Activity, view: View, name: String) {
+    private suspend fun save(activity: Activity, view: View, name: String, size: Int? = null) {
         view.measure(
-            View.MeasureSpec.makeMeasureSpec(WIDTH, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            View.MeasureSpec.makeMeasureSpec(size ?: WIDTH, View.MeasureSpec.EXACTLY),
+            if (size == null)
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            else
+                View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
         )
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
         delay(SETTLE_MS)
@@ -80,10 +108,10 @@ internal object BuildSheetRenderer {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
 
         // анимации клиента отсчитывают время от первой отрисовки
-        repeat(2) {
+        repeat(FRAMES) {
             bitmap.eraseColor(Theme.getColor(Theme.key_dialogBackground))
             view.draw(Canvas(bitmap))
-            delay(SETTLE_MS)
+            delay(FRAME_MS)
         }
 
         File(activity.getExternalFilesDir("recap-debug"), "$name.png")

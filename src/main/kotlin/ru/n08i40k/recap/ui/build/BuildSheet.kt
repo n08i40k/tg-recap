@@ -26,6 +26,7 @@ internal class BuildSheet private constructor(
     private val accountId: Int,
     private var period: RecapPeriod?,
     private var subject: RecapSubject,
+    showsFailure: Boolean,
     private val onReady: (() -> Unit)?
 ) : BottomSheet(activity, false), EjectNotifier.Delegate {
     companion object {
@@ -34,16 +35,18 @@ internal class BuildSheet private constructor(
             accountId: Int,
             period: RecapPeriod? = null,
             subject: RecapSubject = RecapSubject.Account,
+            showsFailure: Boolean = false,
             onReady: (() -> Unit)? = null
         ) {
             if (SharedConfig.appLocked || activity.isFinishing)
                 return
 
-            BuildSheet(activity, accountId, period, subject, onReady).show()
+            BuildSheet(activity, accountId, period, subject, showsFailure, onReady).show()
         }
     }
 
     private val downloads = Plugin.getInstance().downloadManager
+    private val bubble = Plugin.getInstance().progressBubble
     private val content = FrameLayout(activity)
     private var progressView: BuildProgressView? = null
 
@@ -53,7 +56,7 @@ internal class BuildSheet private constructor(
     init {
         setCustomView(content)
 
-        if (downloads.state.value is DownloadState.Running) {
+        if (showsFailure || downloads.state.value is DownloadState.Running) {
             downloads.request?.let {
                 period = it.period
                 subject = it.subject
@@ -126,6 +129,7 @@ internal class BuildSheet private constructor(
                 is RecapSubject.Person -> Strings.build_pair_progress()
                 is RecapSubject.Channel -> Strings.build_channel_progress()
             },
+            onMinimize = ::dismiss,
             onPause = ::togglePause,
             onShow = ::showResult,
             onStop = {
@@ -167,17 +171,25 @@ internal class BuildSheet private constructor(
     private fun start(mode: DownloadMode?, period: RecapPeriod) {
         this.period = period
 
-        if (mode == null) {
+        if (mode == null && isReady()) {
             showResult()
-
             return
         }
 
         downloads.start(DownloadRequest(accountId, subject, mode, period))
-        showProgress()
+
+        if (mode == null)
+            showProgress()
+        else
+            dismiss()
     }
 
+    private fun isReady(): Boolean =
+        subject is RecapSubject.Channel || Plugin.getInstance().recapRepository
+            .isCollected(accountId, UserConfig.getInstance(accountId).clientUserId)
+
     private fun showResult() {
+        bubble.markSeen()
         dismiss()
 
         if (onReady != null)
@@ -192,6 +204,7 @@ internal class BuildSheet private constructor(
         if (unsubscribeFromEject != null)
             return
 
+        bubble.isSheetOpen = true
         unsubscribeFromEject = EjectNotifier.subscribe(this)
         observing = Plugin.getInstance().backgroundScope.launch {
             downloads.state.collect { state -> runOnMainThread { render(state) } }
@@ -200,6 +213,7 @@ internal class BuildSheet private constructor(
 
     override fun onStop() {
         observing?.cancel()
+        bubble.isSheetOpen = false
         unsubscribeFromEject?.invoke()
         unsubscribeFromEject = null
 

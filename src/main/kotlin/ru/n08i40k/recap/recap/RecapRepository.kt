@@ -16,15 +16,17 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 
 class RecapRepository(
     private val storage: MonthStorage
 ) {
     private companion object {
         val FRESHNESS: Duration = Duration.ofMinutes(10)
+        val SHOWN_FRESHNESS: Duration = Duration.ofHours(3)
     }
 
-    private val collectedAccounts = HashMap<Int, CollectedAccount>()
+    private val collectedAccounts = ConcurrentHashMap<Int, CollectedAccount>()
     private val mutex = Mutex()
 
     suspend fun deleteAll() = mutex.withLock {
@@ -41,7 +43,7 @@ class RecapRepository(
         chatId: Long? = null,
         onProgress: (done: Int, total: Int) -> Unit
     ): RecapReport = mutex.withLock {
-        val account = findAccount(accountId, ownerUserId, onProgress)
+        val account = findAccount(accountId, ownerUserId, SHOWN_FRESHNESS, onProgress)
 
         val today = account.now.atZone(account.zone).toLocalDate()
 
@@ -84,7 +86,7 @@ class RecapRepository(
         chatId: Long,
         onProgress: (done: Int, total: Int) -> Unit
     ): PairReport? = mutex.withLock {
-        val account = findAccount(accountId, ownerUserId, onProgress)
+        val account = findAccount(accountId, ownerUserId, SHOWN_FRESHNESS, onProgress)
 
         val chat = account.findPerson(chatId)
             ?: return@withLock null
@@ -121,20 +123,27 @@ class RecapRepository(
         return RecapPeriod.allTime(dayOf(firstPost), dayOf(snapshot.savedAt))
     }
 
+    fun isCollected(accountId: Int, ownerUserId: Long): Boolean =
+        findCollected(accountId, ownerUserId, FRESHNESS) != null
+
     suspend fun collect(
         accountId: Int,
         ownerUserId: Long,
         onProgress: (done: Int, total: Int) -> Unit
-    ): CollectedAccount = mutex.withLock { findAccount(accountId, ownerUserId, onProgress) }
+    ): CollectedAccount = mutex.withLock { findAccount(accountId, ownerUserId, FRESHNESS, onProgress) }
+
+    private fun findCollected(accountId: Int, ownerUserId: Long, freshness: Duration): CollectedAccount? =
+        collectedAccounts[accountId]
+            ?.takeIf { it.ownerUserId == ownerUserId }
+            ?.takeIf { Duration.between(it.now, Instant.now()) < freshness }
 
     private suspend fun findAccount(
         accountId: Int,
         ownerUserId: Long,
+        freshness: Duration,
         onProgress: (done: Int, total: Int) -> Unit
     ): CollectedAccount =
-        collectedAccounts[accountId]
-            ?.takeIf { it.ownerUserId == ownerUserId }
-            ?.takeIf { Duration.between(it.now, Instant.now()) < FRESHNESS }
+        findCollected(accountId, ownerUserId, freshness)
             ?: CacheCollector(accountId, storage).collect(onProgress)
                 .also { collectedAccounts[accountId] = it }
 }

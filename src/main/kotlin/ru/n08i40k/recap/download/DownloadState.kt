@@ -11,7 +11,8 @@ enum class DownloadMode {
 data class DownloadRequest(
     val accountId: Int,
     val subject: RecapSubject = RecapSubject.Account,
-    val mode: DownloadMode = DownloadMode.PEOPLE_AND_OWN,
+    // без режима только пересчитывается то, что уже есть на устройстве
+    val mode: DownloadMode? = DownloadMode.PEOPLE_AND_OWN,
     val period: RecapPeriod? = null,
     val maxChats: Int = Int.MAX_VALUE,
 )
@@ -23,6 +24,7 @@ data class DownloadProgress(
     val sentRequests: Int = 0,
     val waitSeconds: Int? = null,
     val isPaused: Boolean = false,
+    val isCalculating: Boolean = false,
 ) {
     val fraction: Float
         get() = if (totalChats == 0) 0f else (doneChats + chatFraction) / totalChats
