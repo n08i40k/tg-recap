@@ -201,7 +201,11 @@ internal class LoginsCard private constructor(
                     FLIGHT_AT + FLIGHT_SECONDS + 0.2f,
                     17f
                 ),
-                caption(Strings.card_logins_vpn(), FLIGHT_AT + FLIGHT_SECONDS + 0.9f, 14.5f)
+                caption(
+                    environment.phrasing.pick("logins.vpn", Strings.card_logins_vpn()),
+                    FLIGHT_AT + FLIGHT_SECONDS + 0.9f,
+                    14.5f
+                )
             )
         }
         ?: listOf(caption(Strings.card_logins_most(nameOf(countries.first())), PINS_AT + 0.5f, 17f))

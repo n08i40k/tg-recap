@@ -115,7 +115,10 @@ internal class VoiceCard private constructor(
     private val countLabels = prints.map { Label(it.caption, 20f, palette.text, CardFonts.regular) }
 
     private val total = caption(
-        Strings.card_voice_total(labels.duration(sides.sumOf { it.seconds })),
+        environment.phrasing.pick(
+            "voice.total",
+            Strings.card_voice_total(labels.duration(sides.sumOf { it.seconds }))
+        ),
         endsAt + 0.2f,
         18f
     ).takeIf { hasFlip }

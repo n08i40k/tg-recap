@@ -17,6 +17,7 @@ internal class CardEnvironment(
     val palette: RecapPalette,
     val peers: PeerDirectory,
     val labels: CardLabels,
+    val phrasing: Phrasing,
     val firstMessages: Map<Long, String> = emptyMap(),
     val gifts: List<TLRPC.Document> = emptyList(),
     val openMessage: ((MessageRef, cardKey: String) -> Unit)? = null,

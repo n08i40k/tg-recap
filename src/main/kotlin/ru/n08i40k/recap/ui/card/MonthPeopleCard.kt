@@ -61,7 +61,12 @@ internal class MonthPeopleCard private constructor(
         val name = Caption.fitName(environment.peers.nameOf(champion), NOTE_SIZE, NOTE_NAME_WIDTH)
         val wins = winners.count { it.second == champion }
 
-        caption(Strings.card_month_people_champion(wins, name), lastFrameAt + 0.7f, NOTE_SIZE)
+        val phrases = listOfNotNull(
+            Strings.card_month_people_champion(wins, name),
+            Strings.card_month_people_champion_part(wins, name, winners.size).takeIf { wins > 1 }
+        )
+
+        caption(environment.phrasing.pick("month_people.note", phrases), lastFrameAt + 0.7f, NOTE_SIZE)
     }
 
     override val description =

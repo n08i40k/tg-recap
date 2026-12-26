@@ -37,6 +37,7 @@ import ru.n08i40k.recap.ui.card.AnonymousPeerDirectory
 import ru.n08i40k.recap.ui.card.CardEnvironment
 import ru.n08i40k.recap.ui.card.CardLabels
 import ru.n08i40k.recap.ui.card.PeerDirectory
+import ru.n08i40k.recap.ui.card.Phrasing
 import ru.n08i40k.recap.ui.card.VisiblePeerDirectory
 import ru.n08i40k.recap.ui.card.createCards
 import ru.n08i40k.recap.util.dp
@@ -50,6 +51,7 @@ internal class ShareSheet(
     private val peers: PeerDirectory,
     private val gifts: List<TLRPC.Document>,
     private val palette: RecapPalette,
+    private val phrasing: Phrasing,
     private val pattern: Bitmap?,
     firstKey: String,
     private val onShared: () -> Unit
@@ -312,6 +314,7 @@ internal class ShareSheet(
             palette,
             shownPeers,
             CardLabels(report.period, options.showsExactNumbers),
+            phrasing,
             gifts = gifts
         )
 

@@ -59,6 +59,9 @@ internal class ToneCard private constructor(
     private val title =
         title(Strings.title_tone_lead(), Strings.title_tone_main(), LetterMotions.typed)
 
+    private val laughSample = environment.phrasing.pick("tone.laugh", Strings.card_tone_laugh_sample())
+    private val shoutSample = environment.phrasing.pick("tone.shout", Strings.card_tone_shout_sample())
+
     private val bands = tones.mapIndexed { index, (tone, count) -> Band(index, tone, count) }
 
     override val settledAt = bands.last().startsAt + 1.9f
@@ -212,7 +215,7 @@ internal class ToneCard private constructor(
     }
 
     private fun drawLaugh(canvas: Canvas, band: Band, seconds: Float, time: Float, focus: Float) {
-        val laugh = Strings.card_tone_laugh_sample()
+        val laugh = laughSample
         val step = 146f / laugh.length
 
         band.figurePaint.textSize = 38f
@@ -295,7 +298,7 @@ internal class ToneCard private constructor(
         band.figurePaint.color = band.ink
 
         canvas.drawText(
-            Strings.card_tone_shout_sample(),
+            shoutSample,
             noise(time * 60) * shake,
             17f + noise(time * 70) * shake,
             band.figurePaint

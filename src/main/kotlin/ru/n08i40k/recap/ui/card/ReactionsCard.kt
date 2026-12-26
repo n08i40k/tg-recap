@@ -76,7 +76,7 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
     override val images = listOf(main, spark) + pills.map { it.image }
 
     private val message = Label(
-        Strings.card_reactions_sample(),
+        environment.phrasing.pick("reactions.sample", Strings.card_reactions_sample()),
         19f,
         palette.surfaceText,
         CardFonts.regular

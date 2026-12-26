@@ -76,19 +76,22 @@ internal object CardRenderer {
         val palette = RecapPalette(colors)
         val labels = CardLabels(report.period)
 
+        val options = PlayerOptions(shot.card, shot.time)
+
         val environment = CardEnvironment(
             accountId,
             report,
             palette,
             DemoPeerDirectory,
             labels,
+            options.phrasing,
             demoFirstMessages(report)
         ) { _, _ -> }
 
         val view = RecapPlayerView(
             ApplicationLoader.applicationContext,
             palette.card(0.0),
-            PlayerOptions(shot.card, shot.time),
+            options,
             {},
             {},
             {},

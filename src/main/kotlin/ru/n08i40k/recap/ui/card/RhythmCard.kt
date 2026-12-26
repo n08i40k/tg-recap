@@ -76,9 +76,17 @@ internal class RhythmCard private constructor(
         Label(labels.fullWeekday(peakDay), 16f, palette.text, align = Paint.Align.CENTER, maxWidth = 106f)
 
     private val note = run {
-        val share = labels.percent(environment.report.rhythm.shareByDayPart.getValue(DayPart.NIGHT))
+        val rhythm = environment.report.rhythm
+        val weekend = rhythm.heatmap.takeLast(2).sumOf { it.sum() }
+        val total = rhythm.heatmap.sumOf { it.sum() }
 
-        caption(Strings.card_rhythm_night(share), PEAK_AT + 0.4f, 18f, alignment = Layout.Alignment.ALIGN_CENTER)
+        val phrases = listOf(
+            Strings.card_rhythm_night(labels.percent(rhythm.shareByDayPart.getValue(DayPart.NIGHT))),
+            Strings.card_rhythm_weekend(labels.percent(weekend / total.toDouble())),
+            Strings.card_rhythm_morning(labels.percent(rhythm.shareByDayPart.getValue(DayPart.MORNING)))
+        )
+
+        caption(environment.phrasing.pick("rhythm.note", phrases), PEAK_AT + 0.4f, 18f, alignment = Layout.Alignment.ALIGN_CENTER)
     }
 
     override val description =

@@ -220,6 +220,7 @@ internal class RecapPlayerDialog private constructor(
             content.peers,
             content.gifts,
             recapPalette(),
+            options.phrasing,
             content.pattern,
             card.key.takeIf { card !is IntroCard } ?: FIRST_SHARED_KEY,
             onShared = ::dismiss
@@ -233,7 +234,15 @@ internal class RecapPlayerDialog private constructor(
         dismiss()
 
         ReturnButton.openChat(activity, message) {
-            open(activity, accountId, PlayerOptions(period = options.period, firstKey = cardKey))
+            open(
+                activity,
+                accountId,
+                PlayerOptions(
+                    period = options.period,
+                    firstKey = cardKey,
+                    phrasing = options.phrasing
+                )
+            )
         }
     }
 
@@ -281,6 +290,7 @@ internal class RecapPlayerDialog private constructor(
                 recapPalette(),
                 content.peers,
                 labels,
+                options.phrasing,
                 content.firstMessages,
                 content.gifts,
                 ::openMessage.takeIf { accountId == UserConfig.selectedAccount }

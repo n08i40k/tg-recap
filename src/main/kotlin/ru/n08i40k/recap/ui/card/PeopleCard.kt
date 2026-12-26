@@ -62,13 +62,21 @@ internal class PeopleCard private constructor(
     private val title =
         title(Strings.title_people_lead(), Strings.title_people_main(), LetterMotions.stacked)
 
-    private val legend = caption(
-        Strings.card_people_legend(
-            labels.percent(people.sumOf { it.sent } / people.sumOf { it.total }.toDouble())
-        ),
-        growthEnd + 0.4f,
-        16f
-    )
+    private val legend = run {
+        val shown = people.sumOf { it.total }.toDouble()
+        val everyone = environment.report.people.top.sumOf { it.total }
+        val conversations = people.sumOf { it.conversations }
+
+        val phrases = listOfNotNull(
+            Strings.card_people_legend(labels.percent(people.sumOf { it.sent } / shown)),
+            Strings.card_people_part(labels.percent(shown / everyone)),
+            conversations.takeIf { it > 0 }?.let {
+                Strings.card_people_starts(labels.percent(people.sumOf { it.startedByMe } / it.toDouble()))
+            }
+        )
+
+        caption(environment.phrasing.pick("people.legend", phrases), growthEnd + 0.4f, 16f)
+    }
 
     override val description =
         "${Strings.title_people_lead()} ${Strings.title_people_main()}: " +

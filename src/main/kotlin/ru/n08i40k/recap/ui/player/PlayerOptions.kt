@@ -4,6 +4,7 @@ import ru.n08i40k.recap.core.palette.ThemeColors
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.core.report.RecapReport
 import ru.n08i40k.recap.ui.card.PeerDirectory
+import ru.n08i40k.recap.ui.card.Phrasing
 
 internal class PlayerOptions(
     val firstCard: Int = 0,
@@ -13,4 +14,5 @@ internal class PlayerOptions(
     val prepareReport: (RecapReport) -> RecapReport = { it },
     val period: RecapPeriod? = null,
     val firstKey: String? = null,
+    val phrasing: Phrasing = Phrasing.next(),
 )

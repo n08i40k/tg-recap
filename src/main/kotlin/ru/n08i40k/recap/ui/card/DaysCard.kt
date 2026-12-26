@@ -96,7 +96,7 @@ internal class DaysCard private constructor(environment: CardEnvironment) : Reca
 
     private val streakLabel = Label(
         if (hasNoGaps)
-            Strings.card_days_no_gaps()
+            environment.phrasing.pick("days.no_gaps", Strings.card_days_no_gaps())
         else
             Strings.card_days_streak(rhythm.longestStreakDays),
         16f,
@@ -108,7 +108,9 @@ internal class DaysCard private constructor(environment: CardEnvironment) : Reca
     private val notes = listOf(
         Strings.card_days_most(labels.number(loudest.count), labels.dayAndMonth(loudest.day)),
         Strings.card_days_least(labels.number(quietest.count), labels.dayAndMonth(quietest.day))
-    ).mapIndexed { index, text -> caption(text, RUN_END + 0.4f + index * 0.35f, 15f, width = 330f) }
+    )
+        .map { environment.phrasing.pick("days.extremes", it) }
+        .mapIndexed { index, text -> caption(text, RUN_END + 0.4f + index * 0.35f, 15f, width = 330f) }
 
     override val description =
         "$total ${if (hasNoGaps) Strings.card_days_in_row(total) else Strings.card_days_active(total)}"

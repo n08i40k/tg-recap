@@ -77,17 +77,25 @@ internal class ReplyCard private constructor(
             textSize = 66f * 312f / width
     }
 
-    private val slowestNote = caption(
-        Strings.card_reply_slowest(
-            Caption.fitName(environment.peers.nameOf(slam.chatId), NOTE_SIZE, NOTE_NAME_WIDTH)
-        ),
-        slam.landsAt + 0.35f,
-        NOTE_SIZE
-    )
+    private val slowestNote = run {
+        val name = Caption.fitName(environment.peers.nameOf(slam.chatId), NOTE_SIZE, NOTE_NAME_WIDTH)
 
-    private val usual = environment.report.people.myReplyMedianSeconds?.let {
-        caption(Strings.card_reply_usual(labels.briefDuration(it)), slam.landsAt + 0.8f, 15.5f)
+        val phrases = listOf(
+            Strings.card_reply_slowest(name),
+            Strings.card_reply_slowest_longest(name)
+        )
+
+        caption(environment.phrasing.pick("reply.slowest", phrases), slam.landsAt + 0.35f, NOTE_SIZE)
     }
+
+    private val usual = listOfNotNull(
+        environment.report.people.myReplyMedianSeconds
+            ?.let { Strings.card_reply_usual(labels.briefDuration(it)) },
+        environment.report.people.peerReplyMedianSeconds
+            ?.let { Strings.card_reply_peers(labels.briefDuration(it)) }
+    )
+        .takeIf { it.isNotEmpty() }
+        ?.let { caption(environment.phrasing.pick("reply.usual", it), slam.landsAt + 0.8f, 15.5f) }
 
     override val description =
         "${Strings.title_reply_lead()} ${Strings.title_reply_main()}: " +

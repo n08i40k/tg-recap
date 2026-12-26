@@ -17,10 +17,13 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
         const val TREMBLE = 3.2f
 
         const val STATS_BASELINE = 560f
-        const val BOOK_BASELINE = 622f
+        const val FACT_BASELINE = 622f
 
-        const val WAR_AND_PEACE_WORDS = 460_000.0
-        const val MIN_BOOK_SHARE = 0.01
+        const val PAGE_CHARS = 1800
+        const val TYPED_WORDS_PER_MINUTE = 40
+        const val SPOKEN_WORDS_PER_MINUTE = 150
+        const val HOUR_SECONDS = 3600
+        const val DAY_SECONDS = 86_400
     }
 
     private val volume = environment.report.volume
@@ -51,7 +54,8 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
         align = Paint.Align.RIGHT
     )
 
-    private val book = bookLine()?.let { caption(it, statsAt + 0.6f, 15f) }
+    private val factText = environment.phrasing.pick("volume.fact", facts())
+    private val fact = caption(factText, statsAt + 0.6f, 15f)
 
     private val finalLines = linesOf(volume.sent)
 
@@ -77,21 +81,41 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
             labels.number(volume.sent),
             averageText,
             "${Strings.card_volume_received()} ${labels.number(volume.received)}",
-            bookLine()?.replace("*", "")
+            factText.replace("*", "")
         ).joinToString(". ")
 
     private fun linesOf(value: Int): List<String> =
         labels.number(value).split(' ')
 
-    private fun bookLine(): String? {
-        val share = volume.sentWords / WAR_AND_PEACE_WORDS
+    private fun facts(): List<String> = buildList {
+        val pages = (volume.sentChars / PAGE_CHARS).toInt()
 
-        return when {
-            share < MIN_BOOK_SHARE -> null
-            share < 1 -> Strings.card_volume_book_part(labels.percent(share))
-            else -> Strings.card_volume_book_times(labels.decimal(share))
-        }
+        if (pages > 1)
+            add(Strings.card_volume_pages(pages, labels.number(pages)))
+
+        val typingSeconds = (volume.sentWords * 60 / TYPED_WORDS_PER_MINUTE).toInt()
+        val speakingSeconds = (volume.sentWords * 60 / SPOKEN_WORDS_PER_MINUTE).toInt()
+
+        if (typingSeconds >= HOUR_SECONDS)
+            add(Strings.card_volume_typing(hours(typingSeconds)))
+
+        if (speakingSeconds >= HOUR_SECONDS)
+            add(Strings.card_volume_aloud(hours(speakingSeconds)))
+
+        val days = environment.report.completeness.elapsedDays
+        val interval = (days.toLong() * DAY_SECONDS / volume.sent).toInt()
+
+        if (interval < DAY_SECONDS)
+            add(Strings.card_volume_interval(labels.duration(interval)))
+
+        if (volume.received > 0)
+            add(Strings.card_volume_ratio(labels.number(volume.sent * 100L / volume.received)))
+
+        add(Strings.card_volume_length(labels.number(volume.sentChars / volume.sent)))
     }
+
+    private fun hours(seconds: Int): String =
+        Strings.duration_brief_hours(labels.number(seconds / HOUR_SECONDS))
 
     private fun numberAt(progress: Float): Sticker {
         val value = (volume.sent * progress * progress).toInt()
@@ -132,7 +156,7 @@ internal class VolumeCard(environment: CardEnvironment) : RecapCard(environment)
 
         received.draw(canvas, time, SIDE, STATS_BASELINE)
         words.draw(canvas, time, STAGE_WIDTH - SIDE, STATS_BASELINE)
-        book?.draw(canvas, time, SIDE, BOOK_BASELINE)
+        fact.draw(canvas, time, SIDE, FACT_BASELINE)
     }
 
     private fun drawNumber(canvas: Canvas, time: Float, tilt: Float) {

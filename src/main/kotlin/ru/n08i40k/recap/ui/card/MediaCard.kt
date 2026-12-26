@@ -132,9 +132,21 @@ internal class MediaCard private constructor(
     private val emojiPaint = textPaint(40f, WHITE, CardFonts.regular)
         .apply { textAlign = Paint.Align.CENTER }
 
-    private val note = (environment.report.volume.sent / total.toFloat()).roundToInt()
-        .takeIf { it > 1 }
-        ?.let { caption(Strings.card_media_frequency(labels.number(it)), mosaicEnd + 0.2f) }
+    private val note = run {
+        val sent = environment.report.volume.sent
+        val interval = (sent / total.toFloat()).roundToInt()
+        val perDay = total / environment.report.completeness.elapsedDays.coerceAtLeast(1)
+
+        val phrases = listOfNotNull(
+            interval.takeIf { it > 1 }?.let { Strings.card_media_frequency(labels.number(it)) },
+            perDay.takeIf { it > 1 }?.let { Strings.card_media_per_day(labels.number(it)) },
+            Strings.card_media_share(labels.percent(total / sent.toDouble())).takeIf { total < sent }
+        )
+
+        phrases
+            .takeIf { it.isNotEmpty() }
+            ?.let { caption(environment.phrasing.pick("media.note", it), mosaicEnd + 0.2f) }
+    }
 
     override val description =
         tiles.joinToString { "${it.name}: ${labels.number(it.count)}" }
