@@ -1,5 +1,6 @@
 package ru.n08i40k.recap.core.share
 
+import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapReport
 
 data class ShareOptions(
@@ -32,6 +33,21 @@ object Redactor {
             redacted = redacted.copy(account = null)
 
         return redacted
+    }
+
+    fun redact(pair: PairReport, options: ShareOptions): PairReport {
+        val person =
+            if (options.showsNames)
+                pair.person
+            else
+                pair.person.copy(chatId = 1L)
+
+        return pair.copy(
+            person = person,
+            mine = redact(pair.mine, options),
+            theirs = redact(pair.theirs, options),
+            commonWords = if (options.showsWords) pair.commonWords else emptyList()
+        )
     }
 
     private fun hideChats(report: RecapReport): RecapReport {

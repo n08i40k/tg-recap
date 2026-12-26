@@ -71,7 +71,10 @@ data class Rhythm(
     val longestPauseDays: Int,
     val firstMessageDate: Int?,
     val lastMessageDate: Int?,
-)
+) {
+    val sentByHour: List<Int>
+        get() = List(24) { hour -> heatmap.sumOf { it[hour] } }
+}
 
 data class Conversation(
     val startDate: Int,
@@ -79,13 +82,17 @@ data class Conversation(
     val messages: Int,
 )
 
+data class ConversationStart(
+    val date: Int,
+    val isMine: Boolean,
+)
+
 data class PersonStats(
     val chatId: Long,
     val isNameHidden: Boolean,
     val sent: Int,
     val received: Int,
-    val conversations: Int,
-    val startedByMe: Int,
+    val conversationStarts: List<ConversationStart>,
     val myReplyMedianSeconds: Int?,
     val peerReplyMedianSeconds: Int?,
     val longestConversation: Conversation?,
@@ -99,6 +106,12 @@ data class PersonStats(
 ) {
     val total: Int
         get() = sent + received
+
+    val conversations: Int
+        get() = conversationStarts.size
+
+    val startedByMe: Int
+        get() = conversationStarts.count { it.isMine }
 }
 
 data class People(

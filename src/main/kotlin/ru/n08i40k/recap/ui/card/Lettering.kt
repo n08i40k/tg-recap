@@ -2,6 +2,8 @@ package ru.n08i40k.recap.ui.card
 
 import android.graphics.Canvas
 import android.graphics.Path
+import java.text.Bidi
+import java.text.BreakIterator
 import kotlin.math.sin
 
 internal class Letter {
@@ -98,14 +100,29 @@ internal class Lettering(
 
         var x = left
 
-        return text.indices.mapNotNull { index ->
-            val width = widths[index]
+        return piecesOf(text).mapNotNull { range ->
+            val piece = text.substring(range)
+            val width = range.sumOf { widths[it].toDouble() }.toFloat()
             val centerX = x + width / 2
             x += width
 
-            Glyph(text[index].toString(), centerX, baseline, size, width)
-                .takeIf { !text[index].isWhitespace() }
+            Glyph(piece, centerX, baseline, size, width)
+                .takeIf { piece.isNotBlank() }
         }
+    }
+
+    // буквы арабского и иврита по отдельности теряют форму и порядок
+    private fun piecesOf(text: String): List<IntRange> {
+        if (Bidi.requiresBidi(text.toCharArray(), 0, text.length))
+            return listOf(text.indices)
+
+        val boundaries = BreakIterator.getCharacterInstance().apply { setText(text) }
+
+        return generateSequence(boundaries.first()) {
+            boundaries.next().takeIf { it != BreakIterator.DONE }
+        }
+            .zipWithNext { start, end -> start until end }
+            .toList()
     }
 
     fun draw(canvas: Canvas, time: Float) =

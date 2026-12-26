@@ -11,11 +11,7 @@ internal class ConversationAnalyzer {
     val myReplies = ArrayList<Int>()
     val peerReplies = ArrayList<Int>()
 
-    var conversations = 0
-        private set
-
-    var startedByMe = 0
-        private set
+    val starts = ArrayList<ConversationStart>()
 
     var longest: Conversation? = null
         private set
@@ -41,11 +37,7 @@ internal class ConversationAnalyzer {
 
         val next =
             if (previous == null || date - previous.endDate > CONVERSATION_GAP_SECONDS) {
-                conversations++
-
-                if (isMine)
-                    startedByMe++
-
+                starts.add(ConversationStart(date, isMine))
                 Conversation(date, date, 1)
             } else {
                 previous.copy(endDate = date, messages = previous.messages + 1)

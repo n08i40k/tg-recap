@@ -12,6 +12,7 @@ import ru.n08i40k.recap.util.dp
 @SuppressLint("ViewConstructor")
 internal class BuildProgressView(
     context: Context,
+    private val isSingleChat: Boolean,
     onPause: () -> Unit,
     onShow: () -> Unit,
     onStop: () -> Unit
@@ -85,6 +86,7 @@ internal class BuildProgressView(
             progress.isPaused -> Strings.build_progress_paused(chats)
             progress.waitSeconds != null -> Strings.build_progress_wait(progress.waitSeconds)
             progress.totalChats == 0 -> Strings.build_progress_preparing()
+            isSingleChat -> Strings.build_pair_progress()
             else -> Strings.build_progress_running(chats)
         }
 

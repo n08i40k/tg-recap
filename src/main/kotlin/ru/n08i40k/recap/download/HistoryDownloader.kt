@@ -29,7 +29,12 @@ internal class HistoryDownloader(
     private val requester: TelegramRequester,
     private val onProgress: (done: Int, total: Int, chatFraction: Float) -> Unit
 ) {
-    private class Task(val chat: ChatInfo, val target: Coverage, val months: List<Int>)
+    private class Task(
+        val chat: ChatInfo,
+        val target: Coverage,
+        val months: List<Int>,
+        val isMirrored: Boolean = false
+    )
 
     private class Source(
         val dialogId: Long,
@@ -54,8 +59,19 @@ internal class HistoryDownloader(
                     monthOf(lastDay.year, lastDay.monthValue)
         }
 
-    suspend fun download(mode: DownloadMode, maxChats: Int = Int.MAX_VALUE): Int {
-        val tasks = createTasks(mode).take(maxChats)
+    suspend fun download(mode: DownloadMode, maxChats: Int = Int.MAX_VALUE): Int =
+        download(createTasks(mode).take(maxChats))
+
+    suspend fun downloadPerson(chatId: Long): Int {
+        val chat = account.findPerson(chatId)
+            ?: throw RequestException("CHAT_NOT_FOUND")
+
+        val task = createTask(chat, Coverage.FULL, isMirrored = true)
+
+        return download(listOfNotNull(task))
+    }
+
+    private suspend fun download(tasks: List<Task>): Int {
         var skippedChats = 0
 
         tasks.forEachIndexed { index, task ->
@@ -86,20 +102,23 @@ internal class HistoryDownloader(
                     .thenByDescending { it.lastMessageDate ?: 0 }
             )
             .mapNotNull { chat ->
-                val target = targetOf(chat, mode)
-                    ?: return@mapNotNull null
-
-                val months = storage.findMissingMonths(
-                    account.ownerUserId,
-                    chat.id,
-                    account.zone,
-                    periodMonths,
-                    target
-                )
-
-                Task(chat, target, months.sortedDescending())
-                    .takeIf { it.months.isNotEmpty() }
+                targetOf(chat, mode)
+                    ?.let { createTask(chat, it, isMirrored = false) }
             }
+
+    private suspend fun createTask(chat: ChatInfo, target: Coverage, isMirrored: Boolean): Task? {
+        val months = storage.findMissingMonths(
+            account.ownerUserId,
+            chat.id,
+            account.zone,
+            periodMonths,
+            target,
+            isMirrored
+        )
+
+        return Task(chat, target, months.sortedDescending(), isMirrored)
+            .takeIf { months.isNotEmpty() }
+    }
 
     private fun targetOf(chat: ChatInfo, mode: DownloadMode): Coverage? =
         when (chat.type) {
@@ -130,8 +149,18 @@ internal class HistoryDownloader(
                 return@use false
 
             val history = ChatHistoryBuilder(task.chat.type, account.zone, tone)
+            val mirroredHistory = ChatHistoryBuilder(task.chat.type, account.zone, tone)
+                .takeIf { task.isMirrored }
+
             val logins = ArrayList<LoginEvent>()
             var oldestMonth: Int? = null
+
+            suspend fun save(month: Int, coverage: Coverage, isHistoryStart: Boolean) {
+                save(task.chat, history, month, coverage, isHistoryStart, isMirrored = false)
+
+                if (mirroredHistory != null)
+                    save(task.chat, mirroredHistory, month, coverage, isHistoryStart, isMirrored = true)
+            }
 
             for ((index, month) in task.months.withIndex()) {
                 onFraction(index / task.months.size.toFloat())
@@ -149,6 +178,7 @@ internal class HistoryDownloader(
 
                         messages++
                         history.add(fact, source.dialogId)
+                        mirroredHistory?.add(fact.mirrored(), source.dialogId)
 
                         if (task.chat.type == ChatType.SERVICE)
                             LoginMessageParser.parse(fact.text, fact.date)?.let(logins::add)
@@ -169,11 +199,11 @@ internal class HistoryDownloader(
                         && sources.all { it.isStartKnown(to) }
 
                 if (isStart && oldestMonth != null) {
-                    save(task.chat, history, oldestMonth, Coverage.FULL, isHistoryStart = true)
+                    save(oldestMonth, Coverage.FULL, isHistoryStart = true)
                     break
                 }
 
-                save(task.chat, history, month, task.target, isHistoryStart = false)
+                save(month, task.target, isHistoryStart = false)
             }
 
             storage.saveLogins(account.ownerUserId, logins)
@@ -232,12 +262,14 @@ internal class HistoryDownloader(
         history: ChatHistoryBuilder,
         month: Int,
         coverage: Coverage,
-        isHistoryStart: Boolean
+        isHistoryStart: Boolean,
+        isMirrored: Boolean
     ) =
         storage.save(
             account.ownerUserId,
             chat.id,
             account.zone,
-            listOf(history.buildMonth(month, coverage, isHistoryStart))
+            listOf(history.buildMonth(month, coverage, isHistoryStart)),
+            isMirrored
         )
 }

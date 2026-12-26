@@ -3,11 +3,9 @@ package ru.n08i40k.recap.ui.build
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Outline
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.telegram.messenger.AndroidUtilities
@@ -17,11 +15,7 @@ import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.DownloadMode
 import ru.n08i40k.recap.i18n.Strings
-import ru.n08i40k.recap.ui.PeriodPicker
-import ru.n08i40k.recap.ui.card.CardLabels
-import ru.n08i40k.recap.ui.card.mix
 import ru.n08i40k.recap.util.dp
-import java.time.LocalDate
 
 @SuppressLint("ViewConstructor")
 internal class BuildOptionsView(
@@ -33,7 +27,6 @@ internal class BuildOptionsView(
 ) : LinearLayout(context) {
     private companion object {
         const val SIDE = 20
-        const val CHIP_TINT = 0.07f
     }
 
     private enum class Mode(
@@ -52,7 +45,6 @@ internal class BuildOptionsView(
     private val modes = if (opensRecap) Mode.entries else Mode.entries - Mode.FAST
     private var mode = Mode.NORMAL
 
-    private val chips = LinearLayout(context)
     private val people: ScopeRow
     private val groups: ScopeRow
     private val others: ScopeRow
@@ -67,12 +59,8 @@ internal class BuildOptionsView(
             sideParams(bottom = 14)
         )
 
-        chips.setPadding(dp(SIDE), 0, dp(SIDE - 8), 0)
         addView(
-            HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(chips)
-            },
+            PeriodChips(context, period) { period = it },
             LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
         )
 
@@ -109,7 +97,6 @@ internal class BuildOptionsView(
             addView(statsButton, sideParams(top = 6, height = dp(46)))
         }
 
-        showPeriods()
         showMode(isAnimated = false)
     }
 
@@ -174,64 +161,6 @@ internal class BuildOptionsView(
 
         startButton.setText(title, isAnimated)
         startButton.setSubText(durationOf(mode), isAnimated)
-    }
-
-    private fun showPeriods() {
-        val today = LocalDate.now()
-
-        val periods = listOf(
-            RecapPeriod.ofYear(today.year),
-            RecapPeriod.ofYear(today.year - 1),
-            RecapPeriod.ofMonth(today.year, today.monthValue),
-            RecapPeriod.ALL_TIME
-        )
-
-        chips.removeAllViews()
-
-        (listOf(period).filter { it !in periods } + periods).forEach { option ->
-            val name = CardLabels(option).periodName.replaceFirstChar(Char::titlecase)
-
-            addChip(name, isSelected = option == period) { choose(option) }
-        }
-
-        addChip(Strings.build_period_other(), isSelected = false) {
-            PeriodPicker.showAll(context, ::choose)
-        }
-    }
-
-    private fun choose(period: RecapPeriod) {
-        this.period = period
-        showPeriods()
-    }
-
-    private fun addChip(title: String, isSelected: Boolean, onClick: () -> Unit) {
-        val surface = Theme.getColor(Theme.key_dialogBackground)
-        val accent = Theme.getColor(Theme.key_featuredStickers_addButton)
-
-        val chip = sheetText(
-            context,
-            title,
-            15f,
-            if (isSelected) Theme.key_featuredStickers_buttonText else Theme.key_dialogTextBlack,
-            isBold = true
-        ).apply {
-            this.isSelected = isSelected
-            gravity = Gravity.CENTER
-            setPadding(dp(15), 0, dp(15), 0)
-            setOnClickListener { onClick() }
-
-            background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(
-                    if (isSelected)
-                        accent
-                    else
-                        mix(surface, Theme.getColor(Theme.key_dialogTextBlack), CHIP_TINT)
-                )
-            }
-        }
-
-        chips.addView(chip, LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
     }
 }
 

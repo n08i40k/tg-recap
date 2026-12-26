@@ -6,17 +6,11 @@ import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.i18n.Strings
 import java.time.LocalDate
 import kotlin.math.floor
-import kotlin.math.roundToInt
 
 internal class DaysCard private constructor(environment: CardEnvironment) : RecapCard(environment) {
     companion object {
+        private const val TOTAL_LABEL_SIZE = 27f
         private const val MIN_DAYS = 20
-
-        private const val GRID_TOP = 114f
-        private const val MONTH_WIDTH = 110.5f
-        private const val MONTH_HEIGHT = 104f
-        private const val CELL = 13f
-        private const val CELL_GAP = 2f
 
         private const val RUN_START = 0.4f
         private const val RUN_SECONDS = 3.4f
@@ -36,9 +30,6 @@ internal class DaysCard private constructor(environment: CardEnvironment) : Reca
     }
 
     private class Cell(
-        val month: Int,
-        val column: Int,
-        val row: Int,
         val level: Int?,
         val isPast: Boolean,
     )
@@ -79,20 +70,23 @@ internal class DaysCard private constructor(environment: CardEnvironment) : Reca
     private val title =
         title(Strings.title_days_lead(), Strings.title_days_main(), LetterMotions.litUp)
 
-    private val monthLabels = List(12) { Label(labels.brieflyMonth(it), 16f, palette.text) }
+    private val grid = YearGrid(start, labels, palette.text)
 
     private val totalPaint = textPaint(70f, palette.accent, CardFonts.condensed)
     private val totalWidth = totalPaint.measureText(total.toString())
 
-    private val totalLabel = Label(
-        if (hasNoGaps)
-            Strings.card_days_in_row(total)
-        else
-            Strings.card_days_active(total),
-        27f,
-        palette.text,
-        maxWidth = STAGE_WIDTH - SIDE * 2 - totalWidth - 12f
-    )
+    private val totalLabel = run {
+        val text = if (hasNoGaps) Strings.card_days_in_row(total) else Strings.card_days_active(total)
+        val maxWidth = STAGE_WIDTH - SIDE * 2 - totalWidth - 12f
+        val width = textPaint(TOTAL_LABEL_SIZE, palette.text, CardFonts.condensed).measureText(text)
+
+        Label(
+            text,
+            TOTAL_LABEL_SIZE * (maxWidth / width).coerceAtMost(1f),
+            palette.text,
+            maxWidth = maxWidth + 1f
+        )
+    }
 
     private val streakLabel = Label(
         if (hasNoGaps)
@@ -129,10 +123,8 @@ internal class DaysCard private constructor(environment: CardEnvironment) : Reca
 
         return (0 until start.lengthOfYear()).map { index ->
             val day = start.plusDays(index.toLong())
-            val firstColumn = day.withDayOfMonth(1).dayOfWeek.value - 1
-            val position = firstColumn + day.dayOfMonth - 1
 
-            Cell(day.monthValue - 1, position % 7, position / 7, levelOf(day), index < elapsed)
+            Cell(levelOf(day), index < elapsed)
         }
     }
 
@@ -140,38 +132,20 @@ internal class DaysCard private constructor(environment: CardEnvironment) : Reca
         val time = frame.time
         val run = Easing.inOut(Span(RUN_START, RUN_SECONDS).at(time)) * elapsed
 
-        // дробные границы клеток на экранах с низкой плотностью расплываются
-        fun snap(value: Float): Float =
-            (value * frame.pixelScale).roundToInt() / frame.pixelScale
-
-        val size = snap(CELL - CELL_GAP)
-
         title.draw(canvas, time)
 
         cells.forEachIndexed { index, cell ->
-            val monthLeft = SIDE + cell.month % 3 * MONTH_WIDTH
-            val monthTop = GRID_TOP + cell.month / 3 * MONTH_HEIGHT
-
             drawCell(
                 canvas,
                 cell,
-                snap(monthLeft + cell.column * CELL),
-                snap(monthTop + cell.row * CELL),
-                size,
+                grid.leftOf(index, frame.pixelScale),
+                grid.topOf(index, frame.pixelScale),
+                grid.cellSize(frame.pixelScale),
                 run - index
             )
         }
 
-        monthLabels.forEachIndexed { month, label ->
-            val firstDay = start.withMonth(month + 1).dayOfYear - 1
-
-            label.draw(
-                canvas,
-                SIDE + month % 3 * MONTH_WIDTH,
-                GRID_TOP + month / 3 * MONTH_HEIGHT - 6f,
-                if (run >= firstDay) 1f else 0.4f
-            )
-        }
+        grid.drawMonths(canvas, run)
 
         drawMark(canvas, quietest.day, palette.text, time - RUN_END - 0.1f)
         drawMark(canvas, loudest.day, palette.outBubble, time - RUN_END - 0.5f)
@@ -198,9 +172,8 @@ internal class DaysCard private constructor(environment: CardEnvironment) : Reca
         if (seconds <= 0f)
             return
 
-        val cell = cells[day.dayOfYear - 1]
-        val centerX = SIDE + cell.month % 3 * MONTH_WIDTH + cell.column * CELL + (CELL - CELL_GAP) / 2
-        val centerY = GRID_TOP + cell.month / 3 * MONTH_HEIGHT + cell.row * CELL + (CELL - CELL_GAP) / 2
+        val centerX = grid.centerXOf(day.dayOfYear - 1)
+        val centerY = grid.centerYOf(day.dayOfYear - 1)
         val half = lerp(20f, 8f, springAt(seconds, 8f, 14f))
 
         pen.stroke.color = color

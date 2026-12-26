@@ -39,6 +39,14 @@ class StickerPalette(
     val deep: Int,
 )
 
+class PairPalette(
+    val mine: Int,
+    val theirs: Int,
+    val ink: Int,
+    val stickerMine: Int,
+    val stickerTheirs: Int,
+)
+
 class RecapPalette(theme: ThemeColors) {
     private companion object {
         const val GRAY_CHROMA = 0.04
@@ -52,6 +60,7 @@ class RecapPalette(theme: ThemeColors) {
         const val MARK_CONTRAST = 3.0
 
         const val LIGHTNESS_STEP = 0.01
+        const val PEER_HUE_SHIFT = 150.0
     }
 
     val isDark = Oklch.of(theme.background).lightness < DARK_THEME_LIGHTNESS
@@ -77,6 +86,46 @@ class RecapPalette(theme: ThemeColors) {
 
         StickerPalette(die, ink(0.56, 1.15), ink(0.45, 0.7), ink(0.24, 0.45))
     }
+
+    val pair: PairPalette = run {
+        val plain = plain()
+        val mine = Oklch.of(plain.accent)
+        val surfaces = plain.gradient + plain.onAccent
+
+        val theirs = Oklch(mine.lightness, mine.chroma.coerceIn(MIN_CHROMA, 0.13), base.hue + PEER_HUE_SHIFT)
+
+        PairPalette(
+            mine = plain.accent,
+            theirs = readable(theirs, surfaces, SECONDARY_CONTRAST),
+            ink = plain.onAccent,
+            stickerMine = sticker.vivid,
+            stickerTheirs = readable(
+                Oklch(0.54, 0.13, base.hue + PEER_HUE_SHIFT),
+                listOf(sticker.die),
+                SECONDARY_CONTRAST
+            )
+        )
+    }
+
+    fun plate(background: Int, ink: Int): CardPalette =
+        CardPalette(
+            isDark = Oklch.of(ink).lightness > DARK_THEME_LIGHTNESS,
+            gradient = List(4) { background },
+            text = ink,
+            secondaryText = ink,
+            accent = ink,
+            onAccent = background,
+            surface = background,
+            surfaceHighlight = background,
+            surfaceText = ink,
+            surfaceSecondaryText = ink,
+            surfaceAccent = ink,
+            outBubble = ink,
+            onOutBubble = background,
+            emblemEdge = background,
+            onEmblem = ink,
+            isPlain = true
+        )
 
     fun companion(hueShift: Double, lightness: Double = 0.60): Int =
         Oklch(lightness, chroma.coerceAtMost(0.13), base.hue + hueShift).toArgb()

@@ -18,19 +18,30 @@ class MonthStorage(
         const val OPEN_MONTH_FRESHNESS_SECONDS = 12 * 60 * 60
     }
 
-    suspend fun save(ownerUserId: Long, chatId: Long, zone: ZoneId, months: List<ChatMonth>) {
-        val stored = dao.findSummaries(ownerUserId, chatId, zone.id)
+    suspend fun save(
+        ownerUserId: Long,
+        chatId: Long,
+        zone: ZoneId,
+        months: List<ChatMonth>,
+        isMirrored: Boolean = false
+    ) {
+        val stored = dao.findSummaries(ownerUserId, chatId, zone.id, isMirrored)
             .associateBy { it.month }
 
         val updated = months
-            .map { toStored(ownerUserId, chatId, zone, it) }
+            .map { toStored(ownerUserId, chatId, zone, it, isMirrored) }
             .filterNot { month -> stored[month.month]?.let { isPoorer(month, it, zone) } ?: false }
 
         dao.insert(updated)
     }
 
-    suspend fun load(ownerUserId: Long, chatId: Long, zone: ZoneId): List<ChatMonth> =
-        dao.findPayloads(ownerUserId, chatId, zone.id)
+    suspend fun load(
+        ownerUserId: Long,
+        chatId: Long,
+        zone: ZoneId,
+        isMirrored: Boolean = false
+    ): List<ChatMonth> =
+        dao.findPayloads(ownerUserId, chatId, zone.id, isMirrored)
             .map(ChatMonthCodec::decode)
 
     suspend fun findMonths(ownerUserId: Long, zone: ZoneId): List<Int> =
@@ -50,9 +61,10 @@ class MonthStorage(
         chatId: Long,
         zone: ZoneId,
         months: IntRange,
-        target: Coverage
+        target: Coverage,
+        isMirrored: Boolean = false
     ): List<Int> {
-        val stored = dao.findSummaries(ownerUserId, chatId, zone.id)
+        val stored = dao.findSummaries(ownerUserId, chatId, zone.id, isMirrored)
         val historyStart = stored.firstOrNull { it.isHistoryStart }?.month ?: months.first
         val now = Instant.now().epochSecond.toInt()
 
@@ -111,12 +123,19 @@ class MonthStorage(
             Coverage.PARTIAL, Coverage.UNKNOWN -> 0
         }
 
-    private fun toStored(ownerUserId: Long, chatId: Long, zone: ZoneId, month: ChatMonth) =
+    private fun toStored(
+        ownerUserId: Long,
+        chatId: Long,
+        zone: ZoneId,
+        month: ChatMonth,
+        isMirrored: Boolean
+    ) =
         StoredMonth(
             ownerUserId,
             chatId,
             month.month,
             zone.id,
+            isMirrored,
             ChatMonthCodec.ALGORITHM_VERSION,
             month.coverage,
             month.isHistoryStart,

@@ -3,6 +3,7 @@ package ru.n08i40k.recap.recap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.n08i40k.recap.core.month.monthOf
+import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.core.report.RecapReport
 import ru.n08i40k.recap.storage.AccountStatsStorage
@@ -66,6 +67,26 @@ class RecapRepository(
             ?: monthOf(today.year, today.monthValue)
 
         return RecapPeriod.allTime(LocalDate.of(firstMonth / 12, firstMonth % 12 + 1, 1), today)
+    }
+
+    suspend fun loadPair(
+        accountId: Int,
+        ownerUserId: Long,
+        period: RecapPeriod?,
+        chatId: Long,
+        onProgress: (done: Int, total: Int) -> Unit
+    ): PairReport? = mutex.withLock {
+        val account = findAccount(accountId, ownerUserId, onProgress)
+
+        val chat = account.findPerson(chatId)
+            ?: return@withLock null
+
+        CacheCollector(accountId, storage).collectMirrored(account, chat)
+
+        val today = account.now.atZone(account.zone).toLocalDate()
+        val requested = period ?: RecapPeriod.default(today)
+
+        ReportLoader(storage).loadPair(account, resolve(requested, account, today), chat)
     }
 
     suspend fun collect(

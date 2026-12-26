@@ -25,22 +25,30 @@ interface StoredMonthDao {
         """
         SELECT month, coverage, is_history_start, saved_at, messages, own_messages FROM chat_month
         WHERE owner_user_id = :ownerUserId AND chat_id = :chatId AND time_zone = :timeZone
+            AND is_mirrored = :isMirrored
         """
     )
     suspend fun findSummaries(
         ownerUserId: Long,
         chatId: Long,
-        timeZone: String
+        timeZone: String,
+        isMirrored: Boolean
     ): List<StoredMonthSummary>
 
     @Query(
         """
         SELECT payload FROM chat_month
         WHERE owner_user_id = :ownerUserId AND chat_id = :chatId AND time_zone = :timeZone
+            AND is_mirrored = :isMirrored
         ORDER BY month
         """
     )
-    suspend fun findPayloads(ownerUserId: Long, chatId: Long, timeZone: String): List<ByteArray>
+    suspend fun findPayloads(
+        ownerUserId: Long,
+        chatId: Long,
+        timeZone: String,
+        isMirrored: Boolean
+    ): List<ByteArray>
 
     @Query(
         """

@@ -2,6 +2,7 @@ package ru.n08i40k.recap.ui.build
 
 import android.app.Activity
 import android.widget.FrameLayout
+import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.telegram.messenger.SharedConfig
@@ -9,18 +10,20 @@ import org.telegram.ui.ActionBar.BottomSheet
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.DownloadMode
+import ru.n08i40k.recap.download.DownloadRequest
 import ru.n08i40k.recap.download.DownloadState
 import ru.n08i40k.recap.event.eject.EjectNotifier
+import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.ui.player.PlayerOptions
 import ru.n08i40k.recap.ui.player.RecapPlayerDialog
 import ru.n08i40k.recap.ui.stats.StatsFragment
 import ru.n08i40k.recap.util.runOnMainThread
-import java.time.LocalDate
 
 internal class BuildSheet private constructor(
     private val activity: Activity,
     private val accountId: Int,
     private var period: RecapPeriod?,
+    private var subject: RecapSubject,
     private val onReady: (() -> Unit)?
 ) : BottomSheet(activity, false), EjectNotifier.Delegate {
     companion object {
@@ -28,12 +31,13 @@ internal class BuildSheet private constructor(
             activity: Activity,
             accountId: Int,
             period: RecapPeriod? = null,
+            subject: RecapSubject = RecapSubject.Account,
             onReady: (() -> Unit)? = null
         ) {
             if (SharedConfig.appLocked || activity.isFinishing)
                 return
 
-            BuildSheet(activity, accountId, period, onReady).show()
+            BuildSheet(activity, accountId, period, subject, onReady).show()
         }
     }
 
@@ -48,7 +52,11 @@ internal class BuildSheet private constructor(
         setCustomView(content)
 
         if (downloads.state.value is DownloadState.Running) {
-            period = downloads.period
+            downloads.request?.let {
+                period = it.period
+                subject = it.subject
+            }
+
             showProgress()
         } else {
             showModes()
@@ -59,10 +67,17 @@ internal class BuildSheet private constructor(
         progressView = null
         content.removeAllViews()
 
+        val shownPeriod = period ?: RecapPeriod.default(LocalDate.now())
+
+        if (subject is RecapSubject.Person) {
+            content.addView(PairOptionsView(activity, shownPeriod, ::start))
+            return
+        }
+
         content.addView(
             BuildOptionsView(
                 activity,
-                period ?: RecapPeriod.default(LocalDate.now()),
+                shownPeriod,
                 opensRecap = onReady == null,
                 onStart = ::start,
                 onStats = {
@@ -76,6 +91,7 @@ internal class BuildSheet private constructor(
     private fun showProgress(): BuildProgressView {
         val view = BuildProgressView(
             activity,
+            isSingleChat = subject is RecapSubject.Person,
             onPause = ::togglePause,
             onShow = ::showResult,
             onStop = {
@@ -123,7 +139,7 @@ internal class BuildSheet private constructor(
             return
         }
 
-        downloads.start(accountId, mode, period)
+        downloads.start(DownloadRequest(accountId, subject, mode, period))
         showProgress()
     }
 
@@ -133,7 +149,7 @@ internal class BuildSheet private constructor(
         if (onReady != null)
             onReady()
         else
-            RecapPlayerDialog.open(activity, accountId, PlayerOptions(period = period))
+            RecapPlayerDialog.open(activity, accountId, PlayerOptions(period = period, subject = subject))
     }
 
     override fun onStart() {

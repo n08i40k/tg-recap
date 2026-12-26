@@ -14,7 +14,9 @@ import org.telegram.tgnet.ConnectionsManager
 import ru.n08i40k.recap.cache.CacheInvalidatedException
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.CollectedAccount
 import ru.n08i40k.recap.recap.RecapRepository
+import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.storage.AccountStatsStorage
 import ru.n08i40k.recap.storage.MonthStorage
 import ru.n08i40k.recap.util.BulletinHelper
@@ -33,7 +35,7 @@ class DownloadManager(
     private val mutableState = MutableStateFlow<DownloadState>(DownloadState.Idle)
     val state: StateFlow<DownloadState> = mutableState.asStateFlow()
 
-    var period: RecapPeriod? = null
+    var request: DownloadRequest? = null
         private set
 
     @Volatile
@@ -41,22 +43,19 @@ class DownloadManager(
     private var job: Job? = null
 
     @Synchronized
-    fun start(
-        accountId: Int,
-        mode: DownloadMode,
-        period: RecapPeriod? = null,
-        maxChats: Int = Int.MAX_VALUE
-    ) {
+    fun start(request: DownloadRequest) {
         if (job?.isActive == true)
             return
 
         isPaused = false
-        this.period = period
+        this.request = request
+
+        val accountId = request.accountId
         mutableState.value = DownloadState.Running(accountId, DownloadProgress())
 
         job = scope.launch {
             mutableState.value = try {
-                val skippedChats = download(accountId, mode, period, maxChats)
+                val skippedChats = download(request)
                 BulletinHelper.success(Strings.build_done())
 
                 DownloadState.Finished(accountId, skippedChats)
@@ -80,12 +79,8 @@ class DownloadManager(
         mutableState.value = DownloadState.Idle
     }
 
-    private suspend fun download(
-        accountId: Int,
-        mode: DownloadMode,
-        requestedPeriod: RecapPeriod?,
-        maxChats: Int
-    ): Int {
+    private suspend fun download(request: DownloadRequest): Int {
+        val accountId = request.accountId
         val ownerUserId = UserConfig.getInstance(accountId).clientUserId
         val account = repository.collect(accountId, ownerUserId) { _, _ -> }
         val today = account.now.atZone(account.zone).toLocalDate()
@@ -98,16 +93,10 @@ class DownloadManager(
             onSent = { count -> updateProgress { it.copy(sentRequests = count) } }
         )
 
-        val period = requestedPeriod ?: RecapPeriod.default(today)
-        val lastDate = period.endExclusive.atStartOfDay(account.zone).toEpochSecond() - 1
+        val period = request.period ?: RecapPeriod.default(today)
 
-        val accountStats = AccountStatsDownloader(
-            requester,
-            fromDate = period.start.atStartOfDay(account.zone).toEpochSecond().toInt(),
-            toDate = minOf(account.now.epochSecond, lastDate).toInt()
-        ).download()
-
-        AccountStatsStorage.save(ownerUserId, period, accountStats)
+        if (request.subject == RecapSubject.Account)
+            downloadAccountStats(requester, account, period)
 
         val downloader = HistoryDownloader(
             accountId,
@@ -125,7 +114,26 @@ class DownloadManager(
             }
         }
 
-        return downloader.download(mode, maxChats)
+        return when (val subject = request.subject) {
+            RecapSubject.Account -> downloader.download(request.mode, request.maxChats)
+            is RecapSubject.Person -> downloader.downloadPerson(subject.chatId)
+        }
+    }
+
+    private suspend fun downloadAccountStats(
+        requester: TelegramRequester,
+        account: CollectedAccount,
+        period: RecapPeriod
+    ) {
+        val lastDate = period.endExclusive.atStartOfDay(account.zone).toEpochSecond() - 1
+
+        val accountStats = AccountStatsDownloader(
+            requester,
+            fromDate = period.start.atStartOfDay(account.zone).toEpochSecond().toInt(),
+            toDate = minOf(account.now.epochSecond, lastDate).toInt()
+        ).download()
+
+        AccountStatsStorage.save(account.ownerUserId, period, accountStats)
     }
 
     private suspend fun awaitAllowed(accountId: Int) {

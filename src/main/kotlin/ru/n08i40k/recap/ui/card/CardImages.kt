@@ -25,9 +25,13 @@ internal class PeerImage(
     private companion object {
         // клиент сам растягивает буквы вместе с аватаркой
         const val LETTERS_SIZE = 20
+
+        // маленькое фото клиента 160 px, крупнее оно мылится
+        const val MAX_SMALL_PHOTO_SIZE = 54f
     }
 
     private val receiver = ImageReceiver()
+    private val isLarge = size > MAX_SMALL_PHOTO_SIZE
     private val circle = Path().apply { addCircle(0f, 0f, size / 2, Path.Direction.CW) }
 
     override val isReady: Boolean
@@ -38,9 +42,9 @@ internal class PeerImage(
         receiver.setParentView(view)
 
         if (chatId != null)
-            environment.peers.bindAvatar(chatId, receiver, dp(LETTERS_SIZE))
+            environment.peers.bindAvatar(chatId, receiver, dp(LETTERS_SIZE), isLarge)
         else
-            environment.peers.bindSelf(receiver, dp(LETTERS_SIZE))
+            environment.peers.bindSelf(receiver, dp(LETTERS_SIZE), isLarge)
 
         receiver.onAttachedToWindow()
     }

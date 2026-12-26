@@ -11,11 +11,14 @@ import android.os.Bundle
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FlagSecureReason
+import org.telegram.messenger.ImageReceiver
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.NotificationCenter.NotificationCenterDelegate
 import org.telegram.messenger.SharedConfig
@@ -28,22 +31,25 @@ import ru.n08i40k.recap.cache.CacheInvalidatedException
 import ru.n08i40k.recap.core.month.MessageRef
 import ru.n08i40k.recap.core.palette.CardPalette
 import ru.n08i40k.recap.core.palette.RecapPalette
+import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapReport
 import ru.n08i40k.recap.event.eject.EjectNotifier
 import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.recap.FirstMessages
+import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.recap.ReceivedGifts
 import ru.n08i40k.recap.storage.HiddenChats
 import ru.n08i40k.recap.ui.card.CardBackground
 import ru.n08i40k.recap.ui.card.CardEnvironment
 import ru.n08i40k.recap.ui.card.CardLabels
-import ru.n08i40k.recap.ui.card.IntroCard
 import ru.n08i40k.recap.ui.card.NewPeopleCard
 import ru.n08i40k.recap.ui.card.PeerDirectory
 import ru.n08i40k.recap.ui.card.RecapCard
 import ru.n08i40k.recap.ui.card.TelegramPeerDirectory
 import ru.n08i40k.recap.ui.card.createPlayerCards
 import ru.n08i40k.recap.ui.card.currentThemeColors
+import ru.n08i40k.recap.ui.card.pair.PairStartsCard
+import ru.n08i40k.recap.ui.card.pair.nameOf
 import ru.n08i40k.recap.ui.share.ShareSheet
 import ru.n08i40k.recap.ui.stats.StatsFragment
 import ru.n08i40k.recap.util.Logger
@@ -56,6 +62,8 @@ internal class RecapPlayerDialog private constructor(
 ) : Dialog(activity), EjectNotifier.Delegate {
     companion object {
         private const val PRELOADED_CHATS = 20
+        private const val HEADER_LETTERS_SIZE = 16f
+        private const val INTRO_KEY = "intro"
         private const val FIRST_SHARED_KEY = "volume"
 
         fun open(activity: Activity, accountId: Int, options: PlayerOptions = PlayerOptions()) {
@@ -72,6 +80,8 @@ internal class RecapPlayerDialog private constructor(
         val firstMessages: Map<Long, String>,
         val gifts: List<TLRPC.Document>,
         val pattern: Bitmap?,
+        val pair: PairReport? = null,
+        val startTexts: MutableMap<Int, String> = ConcurrentHashMap(),
     )
 
     private val playerView = RecapPlayerView(
@@ -155,49 +165,88 @@ internal class RecapPlayerDialog private constructor(
         val plugin = Plugin.getInstance()
         val ownerUserId = UserConfig.getInstance(accountId).clientUserId
 
+        fun showProgress(done: Int, total: Int) {
+            playerView.post { playerView.showProgress(done / total.toFloat()) }
+        }
+
         loading = plugin.backgroundScope.launch {
             try {
-                val report = plugin.recapRepository
-                    .load(accountId, ownerUserId, options.period) { done, total ->
-                        playerView.post { playerView.showProgress(done / total.toFloat()) }
-                    }
-                    .let(options.prepareReport)
+                val loaded = when (val subject = options.subject) {
+                    RecapSubject.Account ->
+                        loadAccount(
+                            plugin.recapRepository
+                                .load(accountId, ownerUserId, options.period, onProgress = ::showProgress)
+                                .let(options.prepareReport)
+                        )
 
-                val peers = options.peers ?: TelegramPeerDirectory.load(
-                    accountId,
-                    chatIdsOf(report)
-                )
-
-                val firstMessages = async {
-                    if (options.peers == null)
-                        FirstMessages(accountId).load(NewPeopleCard.shownIds(report.people.top))
-                    else
-                        emptyMap()
+                    is RecapSubject.Person ->
+                        plugin.recapRepository
+                            .loadPair(accountId, ownerUserId, options.period, subject.chatId, ::showProgress)
+                            ?.let(::loadPair)
                 }
-
-                val gifts = async {
-                    if ((report.account?.gifts ?: 0) > 0)
-                        ReceivedGifts(accountId).load(report.period)
-                    else
-                        emptyList()
-                }
-
-                val loaded = Content(
-                    report,
-                    peers,
-                    firstMessages.await(),
-                    gifts.await(),
-                    CardBackground.loadPattern()
-                )
 
                 runOnMainThread {
                     content = loaded
-                    showContent()
+
+                    if (loaded != null)
+                        showContent()
+                    else
+                        playerView.showMessage(Strings.pair_empty())
                 }
+
+                loaded?.let { loadStartTexts(it) }
             } catch (_: CacheInvalidatedException) {
                 runOnMainThread { dismiss() }
             }
         }
+    }
+
+    private suspend fun loadAccount(report: RecapReport): Content = coroutineScope {
+        val peers = options.peers ?: TelegramPeerDirectory.load(
+            accountId,
+            chatIdsOf(report)
+        )
+
+        val firstMessages = async {
+            if (options.peers == null)
+                FirstMessages(accountId).load(NewPeopleCard.shownIds(report.people.top))
+            else
+                emptyMap()
+        }
+
+        val gifts = async {
+            if ((report.account?.gifts ?: 0) > 0)
+                ReceivedGifts(accountId).load(report.period)
+            else
+                emptyList()
+        }
+
+        Content(
+            report,
+            peers,
+            firstMessages.await(),
+            gifts.await(),
+            CardBackground.loadPattern()
+        )
+    }
+
+    private fun loadPair(pair: PairReport): Content =
+        Content(
+            pair.mine,
+            options.peers ?: TelegramPeerDirectory.load(accountId, listOf(pair.person.chatId)),
+            emptyMap(),
+            emptyList(),
+            CardBackground.loadPattern(),
+            pair
+        )
+
+    private suspend fun loadStartTexts(content: Content) {
+        val pair = content.pair
+            ?: return
+
+        val dates = PairStartsCard.shownStarts(pair).map { it.date }
+
+        FirstMessages(accountId).loadStarts(pair.person.chatId, dates, content.startTexts::put)
     }
 
     private fun chatIdsOf(report: RecapReport): List<Long> =
@@ -222,7 +271,9 @@ internal class RecapPlayerDialog private constructor(
             recapPalette(),
             options.phrasing,
             content.pattern,
-            card.key.takeIf { card !is IntroCard } ?: FIRST_SHARED_KEY,
+            card.key.takeIf { it != INTRO_KEY } ?: FIRST_SHARED_KEY,
+            content.pair,
+            content.startTexts,
             onShared = ::dismiss
         ).apply {
             setOnDismissListener(DialogInterface.OnDismissListener { playerView.isPaused = false })
@@ -248,7 +299,7 @@ internal class RecapPlayerDialog private constructor(
 
     private fun openStats() {
         dismiss()
-        StatsFragment.open(accountId, options.period)
+        StatsFragment.open(accountId, options.period, (options.subject as? RecapSubject.Person)?.chatId)
     }
 
     private fun hide(card: RecapCard) {
@@ -293,7 +344,9 @@ internal class RecapPlayerDialog private constructor(
                 options.phrasing,
                 content.firstMessages,
                 content.gifts,
-                ::openMessage.takeIf { accountId == UserConfig.selectedAccount }
+                ::openMessage.takeIf { accountId == UserConfig.selectedAccount },
+                content.pair,
+                content.startTexts
             )
         val cards = createPlayerCards(environment)
 
@@ -303,22 +356,33 @@ internal class RecapPlayerDialog private constructor(
         )
 
         if (cards.isEmpty()) {
-            playerView.showMessage(Strings.player_empty())
+            playerView.showMessage(if (content.pair != null) Strings.pair_empty() else Strings.player_empty())
             return
         }
 
-        val user = UserConfig.getInstance(accountId).currentUser
-
         val header = RecapPlayerView.Header(
-            Strings.player_title(labels.periodName),
+            content.pair
+                ?.let { Strings.player_pair_title(Strings.pair_names(nameOf(environment, it)), labels.periodName) }
+                ?: Strings.player_title(labels.periodName),
             subtitleOf(content.report)
-        ) { it.setForUserOrChat(user, AvatarDrawable(user)) }
+        ) { bindHeaderAvatar(it, content) }
 
         val firstIndex = cards.indexOfFirst { it.key == options.firstKey }
             .takeIf { it >= 0 }
             ?: options.firstCard
 
         playerView.showCards(cards, header, content.pattern, firstIndex)
+    }
+
+    private fun bindHeaderAvatar(receiver: ImageReceiver, content: Content) {
+        if (content.pair != null) {
+            content.peers.bindAvatar(content.pair.person.chatId, receiver, AndroidUtilities.dp(HEADER_LETTERS_SIZE))
+            return
+        }
+
+        val user = UserConfig.getInstance(accountId).currentUser
+
+        receiver.setForUserOrChat(user, AvatarDrawable(user))
     }
 
     private fun subtitleOf(report: RecapReport): String {

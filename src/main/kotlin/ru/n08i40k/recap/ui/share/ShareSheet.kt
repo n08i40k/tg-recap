@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,11 +29,13 @@ import org.telegram.ui.Cells.TextCheckCell
 import org.telegram.ui.Components.CheckBox2
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.core.palette.RecapPalette
+import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapReport
 import ru.n08i40k.recap.core.share.Redactor
 import ru.n08i40k.recap.core.share.ShareOptions
 import ru.n08i40k.recap.event.eject.EjectNotifier
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.ui.card.AnonymousPartnerDirectory
 import ru.n08i40k.recap.ui.card.AnonymousPeerDirectory
 import ru.n08i40k.recap.ui.card.CardEnvironment
 import ru.n08i40k.recap.ui.card.CardLabels
@@ -42,7 +45,6 @@ import ru.n08i40k.recap.ui.card.VisiblePeerDirectory
 import ru.n08i40k.recap.ui.card.createCards
 import ru.n08i40k.recap.util.dp
 import ru.n08i40k.recap.util.runOnMainThread
-import java.io.File
 
 internal class ShareSheet(
     activity: Activity,
@@ -54,6 +56,8 @@ internal class ShareSheet(
     private val phrasing: Phrasing,
     private val pattern: Bitmap?,
     firstKey: String,
+    private val pair: PairReport?,
+    private val startTexts: Map<Int, String>,
     private val onShared: () -> Unit
 ) : BottomSheet(activity, false), EjectNotifier.Delegate {
     private companion object {
@@ -215,12 +219,16 @@ internal class ShareSheet(
         addOption(this, Strings.share_option_words(), options.showsWords) {
             options = options.copy(showsWords = it)
         }
-        addOption(this, Strings.share_option_logins(), options.showsLogins) {
-            options = options.copy(showsLogins = it)
+
+        if (pair == null) {
+            addOption(this, Strings.share_option_logins(), options.showsLogins) {
+                options = options.copy(showsLogins = it)
+            }
+            addOption(this, Strings.share_option_account(), options.showsAccount) {
+                options = options.copy(showsAccount = it)
+            }
         }
-        addOption(this, Strings.share_option_account(), options.showsAccount) {
-            options = options.copy(showsAccount = it)
-        }
+
         addOption(this, Strings.share_option_numbers(), options.showsExactNumbers) {
             options = options.copy(showsExactNumbers = it)
         }
@@ -302,11 +310,11 @@ internal class ShareSheet(
     private fun rebuild() {
         val self = peers.takeIf { options.showsSelf }
 
-        val shownPeers =
-            if (options.showsNames)
-                VisiblePeerDirectory(peers, self)
-            else
-                AnonymousPeerDirectory(self)
+        val shownPeers = when {
+            options.showsNames -> VisiblePeerDirectory(peers, self)
+            pair != null -> AnonymousPartnerDirectory(self)
+            else -> AnonymousPeerDirectory(self)
+        }
 
         val environment = CardEnvironment(
             accountId,
@@ -315,7 +323,9 @@ internal class ShareSheet(
             shownPeers,
             CardLabels(report.period, options.showsExactNumbers),
             phrasing,
-            gifts = gifts
+            gifts = gifts,
+            pair = pair?.let { Redactor.redact(it, options) },
+            startTexts = if (options.showsWords) startTexts else emptyMap()
         )
 
         images.forEach { it.card.detach() }
@@ -331,6 +341,9 @@ internal class ShareSheet(
     }
 
     private fun titleOf(labels: CardLabels): String {
+        if (pair != null)
+            return Strings.player_title(labels.periodName)
+
         val title = Strings.player_title(labels.periodName)
 
         val name = UserConfig.getInstance(accountId).currentUser?.first_name

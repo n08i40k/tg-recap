@@ -48,7 +48,8 @@ internal class ShareImage(
                 tilt = 0f,
                 bottomBleed = (HEIGHT - stageBottom) / STAGE_SCALE,
                 sideBleed = (WIDTH / STAGE_SCALE - RecapCard.STAGE_WIDTH) / 2,
-                pixelScale = STAGE_SCALE * width / WIDTH
+                pixelScale = STAGE_SCALE * width / WIDTH,
+                topBleed = STAGE_TOP / STAGE_SCALE
             )
         )
         canvas.restore()

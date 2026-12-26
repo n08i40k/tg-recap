@@ -18,11 +18,21 @@ enum class MessageKind {
     SERVICE,
 }
 
-class ReactionFact(
+data class ReactionFact(
     val key: String,
     val count: Int,
     val isMine: Boolean,
-)
+) {
+    fun mirrored(): ReactionFact {
+        val myCount =
+            if (isMine)
+                1
+            else
+                0
+
+        return copy(isMine = count > myCount)
+    }
+}
 
 class StickerFact(
     val documentId: Long,
@@ -35,7 +45,7 @@ class MusicFact(
     val title: String,
 )
 
-class MessageFact(
+data class MessageFact(
     val id: Int,
     val date: Int,
     val isMine: Boolean,
@@ -59,4 +69,8 @@ class MessageFact(
     val sticker: StickerFact? = null,
     val music: MusicFact? = null,
     val reactions: List<ReactionFact> = emptyList(),
-)
+) {
+    // то же сообщение глазами собеседника
+    fun mirrored(): MessageFact =
+        copy(isMine = !isMine, reactions = reactions.map { it.mirrored() })
+}

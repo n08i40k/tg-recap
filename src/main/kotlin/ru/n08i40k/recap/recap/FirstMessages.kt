@@ -24,10 +24,12 @@ internal class FirstMessages(private val accountId: Int) {
         private const val QUERY =
             "SELECT data FROM messages_v2 WHERE uid = ? AND date = ? AND mid > 0 ORDER BY mid LIMIT 1"
 
-        private val loaded: MutableMap<Pair<Long, Long>, String> = ConcurrentHashMap()
+        private val loaded: MutableMap<Key, String> = ConcurrentHashMap()
 
         fun clear() = loaded.clear()
     }
+
+    private data class Key(val ownerUserId: Long, val chatId: Long, val date: Int)
 
     private val ownerUserId = UserConfig.getInstance(accountId).clientUserId
     private val mapper = MessageFactMapper(ownerUserId)
@@ -46,39 +48,86 @@ internal class FirstMessages(private val accountId: Int) {
             .toMap()
     }
 
-    private fun keyOf(person: PersonStats) = ownerUserId to person.chatId
+    suspend fun loadStarts(chatId: Long, dates: List<Int>, onLoaded: (date: Int, text: String) -> Unit) {
+        fun publish() = dates.forEach { date -> loaded[keyOf(chatId, date)]?.let { onLoaded(date, it) } }
+
+        fun missing() = dates.filter { keyOf(chatId, it) !in loaded }
+
+        CacheDatabase.use(accountId) { database ->
+            missing().forEach { loadFromCache(database, chatId, it) }
+        }
+        publish()
+
+        val peer = PeerResolver(accountId).resolve(chatId)
+            ?: return
+
+        val source = FullHistorySource(createRequester(), peer)
+
+        for (date in missing().sortedDescending()) {
+            if (keyOf(chatId, date) in loaded)
+                continue
+
+            val page = loadPage(source, date)
+                ?: return
+
+            val wanted = missing().toSet()
+
+            page.asReversed()
+                .filter { it.date in wanted }
+                .distinctBy { it.date }
+                .forEach { remember(chatId, it) }
+            publish()
+        }
+    }
+
+    private fun keyOf(person: PersonStats) =
+        keyOf(person.chatId, person.firstMessageDate)
+
+    private fun keyOf(chatId: Long, date: Int) =
+        Key(ownerUserId, chatId, date)
+
+    private fun createRequester() =
+        TelegramRequester(accountId, responseCache = null, awaitAllowed = {}, onWait = {})
 
     private suspend fun loadFromCache(people: List<PersonStats>) =
         CacheDatabase.use(accountId) { database ->
             for (person in people)
-                database.query(QUERY, person.chatId, person.firstMessageDate) { it.messageAt(0) }
-                    .firstOrNull()
-                    ?.let { remember(person, it) }
+                loadFromCache(database, person.chatId, person.firstMessageDate)
+        }
+
+    private suspend fun loadFromCache(database: CacheDatabase, chatId: Long, date: Int) {
+        database.query(QUERY, chatId, date) { it.messageAt(0) }
+            .firstOrNull()
+            ?.let { remember(chatId, it) }
+    }
+
+    private suspend fun loadPage(source: FullHistorySource, date: Int): List<TLRPC.Message>? =
+        try {
+            source.load(date + 1, offsetId = 0)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
 
     private suspend fun loadFromServer(people: List<PersonStats>) {
-        val requester = TelegramRequester(accountId, responseCache = null, awaitAllowed = {}, onWait = {})
+        val requester = createRequester()
         val resolver = PeerResolver(accountId)
 
         for (person in people) {
             val peer = resolver.resolve(person.chatId)
                 ?: continue
 
-            try {
-                FullHistorySource(requester, peer)
-                    .load(person.firstMessageDate + 1, offsetId = 0)
-                    .lastOrNull { it.date == person.firstMessageDate }
-                    ?.let { remember(person, it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return
-            }
+            val page = loadPage(FullHistorySource(requester, peer), person.firstMessageDate)
+                ?: return
+
+            page.lastOrNull { it.date == person.firstMessageDate }
+                ?.let { remember(person.chatId, it) }
         }
     }
 
-    private fun remember(person: PersonStats, message: TLRPC.Message) {
-        previewOf(message, person.chatId)?.let { loaded[keyOf(person)] = it }
+    private fun remember(chatId: Long, message: TLRPC.Message) {
+        previewOf(message, chatId)?.let { loaded[keyOf(chatId, message.date)] = it }
     }
 
     private fun previewOf(message: TLRPC.Message, dialogId: Long): String? {

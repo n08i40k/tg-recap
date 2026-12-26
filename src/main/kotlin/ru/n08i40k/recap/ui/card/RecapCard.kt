@@ -8,7 +8,10 @@ import org.telegram.tgnet.TLRPC
 import ru.n08i40k.recap.core.month.MessageRef
 import ru.n08i40k.recap.core.palette.CardPalette
 import ru.n08i40k.recap.core.palette.RecapPalette
+import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapReport
+import ru.n08i40k.recap.ui.card.pair.PairIntroCard
+import ru.n08i40k.recap.ui.card.pair.createPairCards
 import kotlin.math.roundToInt
 
 internal class CardEnvironment(
@@ -21,6 +24,8 @@ internal class CardEnvironment(
     val firstMessages: Map<Long, String> = emptyMap(),
     val gifts: List<TLRPC.Document> = emptyList(),
     val openMessage: ((MessageRef, cardKey: String) -> Unit)? = null,
+    val pair: PairReport? = null,
+    val startTexts: Map<Int, String> = emptyMap(),
 )
 
 internal class CardFrame(
@@ -30,6 +35,7 @@ internal class CardFrame(
     val sideBleed: Float,
     val pixelScale: Float,
     val bottomInset: Float = 0f,
+    val topBleed: Float = 0f,
 )
 
 internal abstract class RecapCard(
@@ -103,6 +109,9 @@ internal abstract class RecapCard(
 }
 
 internal fun createCards(environment: CardEnvironment): List<RecapCard> {
+    if (environment.pair != null)
+        return createPairCards(environment, environment.pair)
+
     if (environment.report.volume.sent == 0)
         return emptyList()
 
@@ -141,5 +150,9 @@ internal fun createPlayerCards(environment: CardEnvironment): List<RecapCard> {
     if (cards.isEmpty())
         return cards
 
-    return listOf(IntroCard(environment)) + cards
+    val intro = environment.pair
+        ?.let { PairIntroCard(environment, it) }
+        ?: IntroCard(environment)
+
+    return listOf(intro) + cards
 }

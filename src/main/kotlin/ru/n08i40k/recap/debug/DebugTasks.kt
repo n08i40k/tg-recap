@@ -7,8 +7,9 @@ import kotlinx.coroutines.launch
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.core.palette.ThemeColors
 import ru.n08i40k.recap.core.report.RecapPeriod
-import ru.n08i40k.recap.download.DownloadMode
+import ru.n08i40k.recap.download.DownloadRequest
 import ru.n08i40k.recap.download.DownloadState
+import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.util.Logger
 
 internal object DebugTasks {
@@ -16,11 +17,22 @@ internal object DebugTasks {
 
     fun compareWithServer(accountId: Int) = launch("server") { ServerProbe(accountId).run() }
 
-    fun download(accountId: Int, maxChats: Int, period: RecapPeriod?) = launch("download") {
+    fun download(accountId: Int, maxChats: Int, period: RecapPeriod?) =
+        download(DownloadRequest(accountId, period = period, maxChats = maxChats))
+
+    // чат выбирается по месту в топе, чтобы не передавать и не печатать id
+    fun downloadPair(accountId: Int, place: Int) = launch("pair") {
+        PairProbe.findChatId(accountId, place)
+            ?.let { download(DownloadRequest(accountId, RecapSubject.Person(it))) }
+    }
+
+    fun buildPair(accountId: Int, place: Int) = launch("pair") { PairProbe.run(accountId, place) }
+
+    private fun download(request: DownloadRequest) = launch("download") {
         val manager = Plugin.getInstance().downloadManager
         val startedAt = System.currentTimeMillis()
 
-        manager.start(accountId, DownloadMode.PEOPLE_AND_OWN, period, maxChats)
+        manager.start(request)
 
         var lastDone = -1
 
@@ -39,6 +51,9 @@ internal object DebugTasks {
 
     fun renderCards(accountId: Int, colors: ThemeColors, shots: String) =
         launch("render") { CardRenderer.render(accountId, colors, shots) }
+
+    fun renderPair(accountId: Int, colors: ThemeColors, shots: String) =
+        launch("render") { CardRenderer.render(accountId, colors, shots, DemoPair.build()) }
 
     fun renderBuildSheet(activity: Activity) =
         launch("render") { BuildSheetRenderer.render(activity) }

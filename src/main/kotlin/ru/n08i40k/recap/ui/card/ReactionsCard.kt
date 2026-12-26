@@ -4,11 +4,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.text.TextPaint
 import ru.n08i40k.recap.core.report.TermStats
 import ru.n08i40k.recap.i18n.Strings
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -37,7 +34,6 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
         private const val PILL_IMAGE_SHARE = 0.52f
         private const val PILL_TEXT_SHARE = 0.44f
         private const val PILL_PADDING_SHARE = 0.36f
-        private const val PILL_INNER_GAP = 7f
 
         private val ROW_HEIGHTS = listOf(100f, 72f)
 
@@ -118,7 +114,9 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
         pen.shockwave(canvas, 180f, CENTER_Y, 250f, Span(BLAST_AT, 0.65f).at(time), palette.accent)
         drawMainPill(canvas, time)
         drawMain(canvas, time, frame.tilt)
-        pills.forEachIndexed { index, pill -> drawPill(canvas, pill, index, time) }
+        pills.forEachIndexed { index, pill ->
+            pill.draw(canvas, pen, index, time - OTHERS_AT - index * OTHERS_INTERVAL, time)
+        }
         drawTotals(canvas, time)
     }
 
@@ -167,60 +165,9 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
         )
     }
 
-    private fun drawBurst(
-        canvas: Canvas,
-        image: EmojiImage,
-        seconds: Float,
-        x: Float,
-        y: Float,
-        count: Int,
-        power: Float,
-        size: Float,
-        seed: Int
-    ) {
-        if (seconds !in 0f..2.4f)
-            return
-
-        for (index in 0 until count) {
-            val age = seconds - scatter(index + seed) * 0.18f
-
-            if (age !in 0f..2.2f)
-                continue
-
-            val angle = scatter(index + 40 + seed) * 2 * PI.toFloat()
-            val distance = power * (0.45f + scatter(index + 80 + seed) * 0.9f) *
-                    Easing.outCubic((age / 1.6f).coerceAtMost(1f))
-
-            image.draw(
-                canvas,
-                x + cos(angle) * distance,
-                y + sin(angle) * distance + age * age * 70f,
-                size * (0.55f + scatter(index + seed) * 0.9f),
-                (scatter(index + 9) - 0.5f) * age * 170f,
-                1 - Span(1.1f, 1f).at(age)
-            )
-        }
-    }
-
-    private class Pill(
-        val image: EmojiImage,
-        val number: String,
-        val paint: TextPaint,
-        val centerX: Float,
-        val centerY: Float,
-        val width: Float,
-        val height: Float,
-        val background: Int
-    ) {
-        private val contentWidth = image.size + PILL_INNER_GAP + paint.measureText(number)
-
-        val imageX = -contentWidth / 2 + image.size / 2
-        val numberX = contentWidth / 2 - paint.measureText(number)
-    }
-
-    private fun arrangePills(): List<Pill> {
+    private fun arrangePills(): List<EmojiPill> {
         val rows = listOf(others.take(PILLS_PER_ROW - 1), others.drop(PILLS_PER_ROW - 1))
-        val pills = ArrayList<Pill>()
+        val pills = ArrayList<EmojiPill>()
         var top = MAIN_PILL_TOP + MAIN_PILL_HEIGHT + PILL_GAP
 
         rows.filter { it.isNotEmpty() }.forEachIndexed { rowIndex, row ->
@@ -241,13 +188,13 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
         height: Float,
         background: Int,
         ink: Int,
-        pills: MutableList<Pill>
+        pills: MutableList<EmojiPill>
     ) {
         val available = STAGE_WIDTH - SIDE * 2 - PILL_GAP * (row.size - 1)
         val paint = textPaint(height * PILL_TEXT_SHARE, ink, CardFonts.condensed)
 
         val natural = row.map {
-            height * (PILL_IMAGE_SHARE + PILL_PADDING_SHARE) + PILL_INNER_GAP +
+            height * (PILL_IMAGE_SHARE + PILL_PADDING_SHARE) + EmojiPill.INNER_GAP +
                     paint.measureText(labels.number(it.count))
         }
 
@@ -263,7 +210,7 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
             val imageSize = height * PILL_IMAGE_SHARE * shrink
 
             pills.add(
-                Pill(
+                EmojiPill(
                     EmojiImage(environment, iconOf(reaction.term), imageSize, ink),
                     labels.number(reaction.count),
                     paint,
@@ -312,43 +259,6 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
                 countPaint
             )
         }
-    }
-
-    private fun drawPill(canvas: Canvas, pill: Pill, index: Int, time: Float) {
-        val seconds = time - OTHERS_AT - index * OTHERS_INTERVAL
-        val scale = springAt(seconds, 8f, 14f)
-
-        if (scale <= 0f)
-            return
-
-        canvas.placed(pill.centerX, pill.centerY, scaleX = scale) {
-            pen.box(
-                canvas,
-                -pill.width / 2,
-                -pill.height / 2,
-                pill.width,
-                pill.height,
-                pill.height / 2,
-                pill.background
-            )
-
-            val beat = 1 + 0.07f * sin(time * 3 - index * 1.3f).coerceAtLeast(0f)
-
-            pill.image.draw(canvas, pill.imageX, 0f, beat)
-            canvas.drawText(pill.number, pill.numberX, pill.paint.textSize * 0.36f, pill.paint)
-        }
-
-        drawBurst(
-            canvas,
-            pill.image,
-            seconds,
-            pill.centerX,
-            pill.centerY,
-            8,
-            90f,
-            0.4f,
-            seed = index * 50 + 100
-        )
     }
 
     private fun drawTotals(canvas: Canvas, time: Float) {

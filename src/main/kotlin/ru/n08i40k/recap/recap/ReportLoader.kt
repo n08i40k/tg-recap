@@ -2,6 +2,8 @@ package ru.n08i40k.recap.recap
 
 import ru.n08i40k.recap.core.account.LoginEvent
 import ru.n08i40k.recap.core.chat.ChatInfo
+import ru.n08i40k.recap.core.report.PairReport
+import ru.n08i40k.recap.core.report.PairReportBuilder
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.core.report.RecapReport
 import ru.n08i40k.recap.core.report.ReportBuilder
@@ -32,6 +34,17 @@ class ReportLoader(
             period,
             account.chats.filter { chatId in it.sourceIds },
             emptyList()
+        )
+
+    suspend fun loadPair(
+        account: CollectedAccount,
+        period: RecapPeriod,
+        chat: ChatInfo
+    ): PairReport? =
+        PairReportBuilder(period, account.zone, account.now).build(
+            chat,
+            storage.load(account.ownerUserId, chat.id, account.zone),
+            storage.load(account.ownerUserId, chat.id, account.zone, isMirrored = true)
         )
 
     private suspend fun build(

@@ -51,6 +51,24 @@ class RecapPaletteTest {
     }
 
     @Test
+    fun pairColorsAreReadableAndDistinct() {
+        for ((name, theme) in themes) {
+            val palette = RecapPalette(theme)
+            val pair = palette.pair
+
+            for (color in listOf(pair.mine, pair.theirs)) {
+                assertTrue(name, Oklch.contrast(pair.ink, color) >= 4.5)
+                assertTrue(name, Oklch.contrast(color, palette.plain().gradient.first()) >= 3.0)
+            }
+
+            for (color in listOf(pair.stickerMine, pair.stickerTheirs))
+                assertTrue(name, Oklch.contrast(color, palette.sticker.die) >= 4.5)
+
+            assertTrue(name, pair.mine != pair.theirs)
+        }
+    }
+
+    @Test
     fun solidCardsAreReadableInEveryTheme() {
         for ((name, theme) in themes) {
             for (tone in CardTone.entries) {

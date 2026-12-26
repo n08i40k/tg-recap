@@ -409,7 +409,8 @@ internal class RecapPlayerView(
                 bottomBleed = (height - stageTop - stageHeight) / scale,
                 sideBleed = (width / scale - RecapCard.STAGE_WIDTH) / 2,
                 pixelScale = scale,
-                bottomInset = insetBottom / scale
+                bottomInset = insetBottom / scale,
+                topBleed = stageTop / scale
             )
         )
         canvas.restore()

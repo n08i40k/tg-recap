@@ -9,6 +9,7 @@ import ru.n08i40k.recap.cache.MessageFactMapper
 import ru.n08i40k.recap.core.account.LoginEvent
 import ru.n08i40k.recap.core.account.LoginMessageParser
 import ru.n08i40k.recap.core.chat.ChatInfo
+import ru.n08i40k.recap.core.chat.ChatType
 import ru.n08i40k.recap.core.month.ChatHistoryBuilder
 import ru.n08i40k.recap.core.text.MessageTone
 import ru.n08i40k.recap.storage.MonthStorage
@@ -20,7 +21,10 @@ class CollectedAccount(
     val zone: ZoneId,
     val now: Instant,
     val chats: List<ChatInfo>,
-)
+) {
+    fun findPerson(chatId: Long): ChatInfo? =
+        chats.firstOrNull { it.id == chatId && it.type == ChatType.PERSON }
+}
 
 class CacheCollector(
     private val accountId: Int,
@@ -66,4 +70,24 @@ class CacheCollector(
 
         CollectedAccount(ownerUserId, zone, now, chats)
     }
+
+    suspend fun collectMirrored(account: CollectedAccount, chat: ChatInfo) =
+        CacheDatabase.use(accountId) { database ->
+            val reader = CacheMessageReader(database, MessageFactMapper(account.ownerUserId))
+            val history = ChatHistoryBuilder(chat.type, account.zone)
+            val untilDate = account.now.epochSecond.toInt()
+
+            for (dialogId in chat.sourceIds)
+                reader.read(dialogId, 0, untilDate) { history.add(it.mirrored(), dialogId) }
+
+            val coverages = chat.sourceIds.map { HistoryCoverageReader.read(database, it) }
+
+            storage.save(
+                account.ownerUserId,
+                chat.id,
+                account.zone,
+                history.build(coverages, untilDate),
+                isMirrored = true
+            )
+        }
 }

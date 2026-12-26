@@ -1,8 +1,10 @@
 package ru.n08i40k.recap.ui.card
 
 import androidx.annotation.WorkerThread
+import kotlin.math.abs
 import org.telegram.messenger.ContactsController
 import org.telegram.messenger.DialogObject
+import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.ImageReceiver
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.MessagesStorage
@@ -11,7 +13,6 @@ import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.AvatarDrawable
 import ru.n08i40k.recap.i18n.Strings
-import kotlin.math.abs
 
 internal interface PeerDirectory {
     fun nameOf(dialogId: Long): String
@@ -19,9 +20,9 @@ internal interface PeerDirectory {
     fun shortNameOf(dialogId: Long): String =
         nameOf(dialogId).substringBefore(' ')
 
-    fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int)
+    fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int, isLarge: Boolean = false)
 
-    fun bindSelf(receiver: ImageReceiver, textSize: Int)
+    fun bindSelf(receiver: ImageReceiver, textSize: Int, isLarge: Boolean = false)
 }
 
 internal class TelegramPeerDirectory private constructor(
@@ -29,6 +30,8 @@ internal class TelegramPeerDirectory private constructor(
     private val peers: Map<Long, TLObject>
 ) : PeerDirectory {
     companion object {
+        private const val SMALL_PHOTO_FILTER = "50_50"
+
         @WorkerThread
         fun load(accountId: Int, dialogIds: List<Long>): TelegramPeerDirectory {
             val controller = MessagesController.getInstance(accountId)
@@ -60,27 +63,60 @@ internal class TelegramPeerDirectory private constructor(
             else -> ""
         }
 
-    override fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int) =
-        bind(peers[dialogId], receiver, textSize)
+    override fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        bind(peers[dialogId], receiver, textSize, isLarge)
 
-    override fun bindSelf(receiver: ImageReceiver, textSize: Int) =
-        bind(self, receiver, textSize)
+    override fun bindSelf(receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        bind(self, receiver, textSize, isLarge)
 
-    private fun bind(peer: TLObject?, receiver: ImageReceiver, textSize: Int) {
+    private fun bind(peer: TLObject?, receiver: ImageReceiver, textSize: Int, isLarge: Boolean) {
         val placeholder = AvatarDrawable().apply {
             setInfo(peer)
             setTextSize(textSize)
         }
 
-        receiver.setForUserOrChat(peer, placeholder)
+        val photo = ImageLocation.getForUserOrChat(peer, ImageLocation.TYPE_BIG)
+            ?.takeIf { isLarge }
+
+        if (photo == null) {
+            receiver.setForUserOrChat(peer, placeholder)
+            return
+        }
+
+        receiver.setImage(
+            photo,
+            null,
+            ImageLocation.getForUserOrChat(peer, ImageLocation.TYPE_SMALL),
+            SMALL_PHOTO_FILTER,
+            placeholder,
+            peer,
+            0
+        )
     }
 }
 internal class VisiblePeerDirectory(
     private val peers: PeerDirectory,
     private val self: PeerDirectory?
 ) : PeerDirectory by peers {
-    override fun bindSelf(receiver: ImageReceiver, textSize: Int) =
-        bindSelfOrStub(self, receiver, textSize)
+    override fun bindSelf(receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        bindSelfOrStub(self, receiver, textSize, isLarge)
+}
+
+internal class AnonymousPartnerDirectory(
+    private val self: PeerDirectory?
+) : PeerDirectory {
+    override fun nameOf(dialogId: Long): String =
+        Strings.peer_partner()
+
+    override fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        bindStub(PARTNER_COLOR_ID, nameOf(dialogId), receiver, textSize)
+
+    override fun bindSelf(receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        bindSelfOrStub(self, receiver, textSize, isLarge)
+
+    private companion object {
+        const val PARTNER_COLOR_ID = 5L
+    }
 }
 
 internal class AnonymousPeerDirectory(
@@ -95,16 +131,21 @@ internal class AnonymousPeerDirectory(
     override fun shortNameOf(dialogId: Long): String =
         Strings.peer_short(abs(dialogId))
 
-    override fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int) =
+    override fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
         bindStub(abs(dialogId), abs(dialogId).toString(), receiver, textSize)
 
-    override fun bindSelf(receiver: ImageReceiver, textSize: Int) =
-        bindSelfOrStub(self, receiver, textSize)
+    override fun bindSelf(receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        bindSelfOrStub(self, receiver, textSize, isLarge)
 }
 
-private fun bindSelfOrStub(self: PeerDirectory?, receiver: ImageReceiver, textSize: Int) =
+private fun bindSelfOrStub(
+    self: PeerDirectory?,
+    receiver: ImageReceiver,
+    textSize: Int,
+    isLarge: Boolean
+) =
     if (self != null)
-        self.bindSelf(receiver, textSize)
+        self.bindSelf(receiver, textSize, isLarge)
     else
         bindStub(1L, Strings.peer_self(), receiver, textSize)
 

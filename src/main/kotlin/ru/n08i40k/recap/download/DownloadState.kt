@@ -1,9 +1,20 @@
 package ru.n08i40k.recap.download
 
+import ru.n08i40k.recap.core.report.RecapPeriod
+import ru.n08i40k.recap.recap.RecapSubject
+
 enum class DownloadMode {
     PEOPLE_AND_OWN,
     EVERYTHING,
 }
+
+data class DownloadRequest(
+    val accountId: Int,
+    val subject: RecapSubject = RecapSubject.Account,
+    val mode: DownloadMode = DownloadMode.PEOPLE_AND_OWN,
+    val period: RecapPeriod? = null,
+    val maxChats: Int = Int.MAX_VALUE,
+)
 
 data class DownloadProgress(
     val doneChats: Int = 0,
