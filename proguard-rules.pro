@@ -13,7 +13,11 @@
 }
 
 # после оптимизации наследники классов клиента падают с IllegalAccessError
--keepclassmembers class ru.n08i40k.recap.** extends org.telegram.** {
+-keepclassmembers,allowshrinking class ru.n08i40k.** extends org.telegram.** {
+    *;
+}
+
+-keep interface androidx.core.view.OnApplyWindowInsetsListener {
     *;
 }
 
