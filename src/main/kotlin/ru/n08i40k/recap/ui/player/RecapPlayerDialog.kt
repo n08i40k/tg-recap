@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -21,20 +20,26 @@ import org.telegram.messenger.FlagSecureReason
 import org.telegram.messenger.ImageReceiver
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.NotificationCenter.NotificationCenterDelegate
+import org.telegram.messenger.R
 import org.telegram.messenger.SharedConfig
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.Components.AvatarDrawable
+import org.telegram.ui.LaunchActivity
+import org.telegram.ui.StatisticActivity
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.cache.CacheInvalidatedException
 import ru.n08i40k.recap.core.month.MessageRef
 import ru.n08i40k.recap.core.palette.CardPalette
 import ru.n08i40k.recap.core.palette.RecapPalette
 import ru.n08i40k.recap.core.report.PairReport
+import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.core.report.RecapReport
 import ru.n08i40k.recap.event.eject.EjectNotifier
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.ChannelAccess
+import ru.n08i40k.recap.recap.ChannelPosts
 import ru.n08i40k.recap.recap.FirstMessages
 import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.recap.ReceivedGifts
@@ -46,14 +51,18 @@ import ru.n08i40k.recap.ui.card.NewPeopleCard
 import ru.n08i40k.recap.ui.card.PeerDirectory
 import ru.n08i40k.recap.ui.card.RecapCard
 import ru.n08i40k.recap.ui.card.TelegramPeerDirectory
+import ru.n08i40k.recap.ui.card.channel.ChannelContent
 import ru.n08i40k.recap.ui.card.createPlayerCards
 import ru.n08i40k.recap.ui.card.currentThemeColors
 import ru.n08i40k.recap.ui.card.pair.PairStartsCard
 import ru.n08i40k.recap.ui.card.pair.nameOf
 import ru.n08i40k.recap.ui.share.ShareSheet
 import ru.n08i40k.recap.ui.stats.StatsFragment
+import ru.n08i40k.recap.util.BulletinHelper
 import ru.n08i40k.recap.util.Logger
 import ru.n08i40k.recap.util.runOnMainThread
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 
 internal class RecapPlayerDialog private constructor(
     private val activity: Activity,
@@ -82,6 +91,7 @@ internal class RecapPlayerDialog private constructor(
         val pattern: Bitmap?,
         val pair: PairReport? = null,
         val startTexts: MutableMap<Int, String> = ConcurrentHashMap(),
+        val channel: ChannelContent? = null,
     )
 
     private val playerView = RecapPlayerView(
@@ -183,6 +193,8 @@ internal class RecapPlayerDialog private constructor(
                         plugin.recapRepository
                             .loadPair(accountId, ownerUserId, options.period, subject.chatId, ::showProgress)
                             ?.let(::loadPair)
+
+                    is RecapSubject.Channel -> loadChannel(plugin, ownerUserId, subject.chatId)
                 }
 
                 runOnMainThread {
@@ -191,7 +203,7 @@ internal class RecapPlayerDialog private constructor(
                     if (loaded != null)
                         showContent()
                     else
-                        playerView.showMessage(Strings.pair_empty())
+                        playerView.showMessage(emptyMessage())
                 }
 
                 loaded?.let { loadStartTexts(it) }
@@ -240,6 +252,52 @@ internal class RecapPlayerDialog private constructor(
             pair
         )
 
+    private suspend fun loadChannel(plugin: Plugin, ownerUserId: Long, dialogId: Long): Content? {
+        val chat = ChannelAccess.find(accountId, dialogId)
+            ?: return null
+
+        val period = options.period ?: RecapPeriod.default(LocalDate.now())
+
+        val report = plugin.recapRepository.loadChannel(ownerUserId, dialogId, period)
+            ?: return null
+
+        val posts = ChannelPosts(accountId, chat)
+
+        return coroutineScope {
+            val previews = async { posts.loadPreviews(report) }
+
+            val subscriberIds = async {
+                if (report.audience != null)
+                    posts.loadSubscribers()
+                else
+                    emptyList()
+            }
+
+            val shownSubscribers = subscriberIds.await()
+
+            Content(
+                report.content,
+                options.peers ?: TelegramPeerDirectory.load(accountId, shownSubscribers + dialogId),
+                emptyMap(),
+                emptyList(),
+                CardBackground.loadPattern(),
+                channel = ChannelContent(report, previews.await(), shownSubscribers)
+            )
+        }
+    }
+
+    private fun emptyMessage(): String =
+        when (options.subject) {
+            RecapSubject.Account -> Strings.player_empty()
+            is RecapSubject.Person -> Strings.pair_empty()
+
+            is RecapSubject.Channel ->
+                if (ChannelAccess.find(accountId, options.subject.chatId) == null)
+                    Strings.channel_unavailable()
+                else
+                    Strings.channel_empty()
+        }
+
     private suspend fun loadStartTexts(content: Content) {
         val pair = content.pair
             ?: return
@@ -274,6 +332,7 @@ internal class RecapPlayerDialog private constructor(
             card.key.takeIf { it != INTRO_KEY } ?: FIRST_SHARED_KEY,
             content.pair,
             content.startTexts,
+            content.channel,
             onShared = ::dismiss
         ).apply {
             setOnDismissListener(DialogInterface.OnDismissListener { playerView.isPaused = false })
@@ -289,6 +348,7 @@ internal class RecapPlayerDialog private constructor(
                 activity,
                 accountId,
                 PlayerOptions(
+                    subject = options.subject,
                     period = options.period,
                     firstKey = cardKey,
                     phrasing = options.phrasing
@@ -298,8 +358,29 @@ internal class RecapPlayerDialog private constructor(
     }
 
     private fun openStats() {
+        val subject = options.subject
+
+        if (subject is RecapSubject.Channel) {
+            openChannelStats(subject.chatId)
+            return
+        }
+
         dismiss()
         StatsFragment.open(accountId, options.period, (options.subject as? RecapSubject.Person)?.chatId)
+    }
+
+    // подробная статистика канала есть в самом клиенте
+    private fun openChannelStats(dialogId: Long) {
+        val chat = ChannelAccess.find(accountId, dialogId)
+            ?.takeIf { content?.channel?.report?.audience != null && accountId == UserConfig.selectedAccount }
+
+        if (chat == null) {
+            BulletinHelper.show(R.raw.error, Strings.channel_stats_unavailable())
+            return
+        }
+
+        dismiss()
+        LaunchActivity.getSafeLastFragment()?.presentFragment(StatisticActivity.create(chat, false))
     }
 
     private fun hide(card: RecapCard) {
@@ -346,7 +427,8 @@ internal class RecapPlayerDialog private constructor(
                 content.gifts,
                 ::openMessage.takeIf { accountId == UserConfig.selectedAccount },
                 content.pair,
-                content.startTexts
+                content.startTexts,
+                content.channel
             )
         val cards = createPlayerCards(environment)
 
@@ -356,15 +438,20 @@ internal class RecapPlayerDialog private constructor(
         )
 
         if (cards.isEmpty()) {
-            playerView.showMessage(if (content.pair != null) Strings.pair_empty() else Strings.player_empty())
+            playerView.showMessage(emptyMessage())
             return
         }
 
+        val names = content.pair?.let { Strings.pair_names(nameOf(environment, it)) }
+            ?: content.channel?.let { content.peers.nameOf(it.report.channelId) }
+
         val header = RecapPlayerView.Header(
-            content.pair
-                ?.let { Strings.player_pair_title(Strings.pair_names(nameOf(environment, it)), labels.periodName) }
+            names
+                ?.let { Strings.player_pair_title(it, labels.periodName) }
                 ?: Strings.player_title(labels.periodName),
-            subtitleOf(content.report)
+            content.channel
+                ?.let { Strings.player_channel_subtitle(labels.dayAndMonth(it.report.savedAt)) }
+                ?: subtitleOf(content.report)
         ) { bindHeaderAvatar(it, content) }
 
         val firstIndex = cards.indexOfFirst { it.key == options.firstKey }
@@ -375,8 +462,11 @@ internal class RecapPlayerDialog private constructor(
     }
 
     private fun bindHeaderAvatar(receiver: ImageReceiver, content: Content) {
-        if (content.pair != null) {
-            content.peers.bindAvatar(content.pair.person.chatId, receiver, AndroidUtilities.dp(HEADER_LETTERS_SIZE))
+        val chatId = content.pair?.person?.chatId
+            ?: content.channel?.report?.channelId
+
+        if (chatId != null) {
+            content.peers.bindAvatar(chatId, receiver, AndroidUtilities.dp(HEADER_LETTERS_SIZE))
             return
         }
 

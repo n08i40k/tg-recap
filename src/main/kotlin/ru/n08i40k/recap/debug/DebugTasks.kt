@@ -26,6 +26,19 @@ internal object DebugTasks {
             ?.let { download(DownloadRequest(accountId, RecapSubject.Person(it))) }
     }
 
+    fun probeChannel(accountId: Int, username: String) =
+        launch("channel") {
+            val dialogId = ChannelProbe.findDialogId(accountId, username)
+            val manager = Plugin.getInstance().downloadManager
+
+            manager.start(DownloadRequest(accountId, RecapSubject.Channel(dialogId)))
+            Logger.info("[Channel] ${manager.state.first { it !is DownloadState.Running }}")
+            ChannelProbe.logReport(accountId, dialogId)
+        }
+
+    fun renderChannel(accountId: Int, colors: ThemeColors, shots: String) =
+        launch("render") { CardRenderer.render(accountId, colors, shots, channel = DemoChannel.build()) }
+
     fun buildPair(accountId: Int, place: Int) = launch("pair") { PairProbe.run(accountId, place) }
 
     private fun download(request: DownloadRequest) = launch("download") {

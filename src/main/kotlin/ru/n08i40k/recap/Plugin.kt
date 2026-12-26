@@ -152,7 +152,11 @@ class Plugin {
         })
 
     private val database = RecapDatabase.open()
-    val monthStorage = MonthStorage(database.storedMonthDao(), database.storedLoginDao())
+    val monthStorage = MonthStorage(
+        database.storedMonthDao(),
+        database.storedLoginDao(),
+        database.channelSnapshotDao()
+    )
     val recapRepository = RecapRepository(monthStorage)
     val downloadManager = DownloadManager(
         backgroundScope,

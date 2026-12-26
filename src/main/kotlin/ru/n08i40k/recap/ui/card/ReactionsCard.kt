@@ -9,11 +9,18 @@ import ru.n08i40k.recap.i18n.Strings
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal class ReactionsCard private constructor(environment: CardEnvironment) : RecapCard(environment) {
+internal open class ReactionsCard protected constructor(
+    environment: CardEnvironment,
+    reactions: List<TermStats>,
+    lead: String,
+    main: String,
+    total: Pair<Int, String>,
+    extra: Pair<Int, String>?
+) : RecapCard(environment) {
     companion object {
         private const val PILLS_PER_ROW = 3
         private const val MAX_OTHERS = 5
-        private const val MIN_COUNT = 50
+        const val MIN_COUNT = 50
 
         private const val CENTER_Y = 262f
         private const val CHIP_X = 92f
@@ -40,18 +47,26 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
         fun create(environment: CardEnvironment): ReactionsCard? =
             environment.report.expression.myReactions
                 .takeIf { all -> all.sumOf { it.count } >= MIN_COUNT }
-                ?.let { ReactionsCard(environment) }
+                ?.let { reactions ->
+                    ReactionsCard(
+                        environment,
+                        reactions,
+                        Strings.title_reactions_lead(),
+                        Strings.title_reactions_main(),
+                        reactions.sumOf { it.count } to Strings.card_reactions_given(),
+                        environment.report.expression.receivedReactions.sumOf { it.count }
+                            .takeIf { it > 0 }
+                            ?.let { it to Strings.card_reactions_received() }
+                    )
+                }
     }
 
     override val key = "reactions"
     override val palette = environment.palette.plain()
 
     private val labels = environment.labels
-    private val expression = environment.report.expression
-    private val top = expression.myReactions.first()
-    private val others = expression.myReactions.drop(1).take(MAX_OTHERS)
-    private val given = expression.myReactions.sumOf { it.count }
-    private val received = expression.receivedReactions.sumOf { it.count }
+    private val top = reactions.first()
+    private val others = reactions.drop(1).take(MAX_OTHERS)
     private val totalsAt = OTHERS_AT + others.size * OTHERS_INTERVAL + 0.3f
 
     override val settledAt = totalsAt + 1.4f
@@ -59,17 +74,13 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
         listOf(HapticBeat(0.45f, 0.3f), HapticBeat(BLAST_AT, 1f, isBurst = true)) +
                 others.indices.map { HapticBeat(OTHERS_AT + it * OTHERS_INTERVAL, 0.6f) }
 
-    private val title = title(
-        Strings.title_reactions_lead(),
-        Strings.title_reactions_main(),
-        LetterMotions.blastedAt(BLAST_AT)
-    )
+    private val title = title(lead, main, LetterMotions.blastedAt(BLAST_AT))
 
-    private val main = EmojiImage(environment, iconOf(top.term), MAIN_SIZE, palette.onAccent)
+    private val mainImage = EmojiImage(environment, iconOf(top.term), MAIN_SIZE, palette.onAccent)
     private val spark = EmojiImage(environment, iconOf(top.term), 30f, palette.text)
     private val pills = arrangePills()
 
-    override val images = listOf(main, spark) + pills.map { it.image }
+    override val images: List<CardImage> = listOf(mainImage, spark) + pills.map { it.image }
 
     private val message = Label(
         environment.phrasing.pick("reactions.sample", Strings.card_reactions_sample()),
@@ -97,13 +108,14 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
             textSize = 80f * 146f / width
     }
 
-    private val givenStat = stat(given, Strings.card_reactions_given(), totalsAt, size = 42f)
+    private val totalStat = stat(total.first, total.second, totalsAt, size = 42f)
 
-    private val receivedStat =
-        stat(received, Strings.card_reactions_received(), totalsAt + 0.15f, size = 42f, align = Paint.Align.RIGHT)
+    private val extraStat = extra?.let { (value, label) ->
+        stat(value, label, totalsAt + 0.15f, size = 42f, align = Paint.Align.RIGHT)
+    }
 
     override val description =
-        "${Strings.title_reactions_lead()} ${Strings.title_reactions_main()}: ${labels.number(top.count)}"
+        "$lead $main: ${labels.number(top.count)}"
 
     override fun draw(canvas: Canvas, frame: CardFrame) {
         val time = frame.time
@@ -127,8 +139,7 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
             return
 
         canvas.placed(56f, 246f - (1 - alpha) * 12f) {
-            pen.shape(canvas, bubble, palette.surface, alpha)
-            message.draw(canvas, 18f, 31f, alpha)
+            drawSample(canvas, alpha)
 
             val pop = springAt(time - 0.45f, 10f, 16f)
 
@@ -138,6 +149,11 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
                 chipCount.draw(canvas, 13f, 6f, alpha)
             }
         }
+    }
+
+    protected open fun drawSample(canvas: Canvas, alpha: Float) {
+        pen.shape(canvas, bubble, palette.surface, alpha)
+        message.draw(canvas, 18f, 31f, alpha)
     }
 
     private fun drawMain(canvas: Canvas, time: Float, tilt: Float) {
@@ -156,7 +172,7 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
                 lerp(0.62f, 1.1f, springAt(time - BLAST_AT + 1e-4f, 6f, 14f)) *
                         (1 + 0.025f * sin(time * 5).coerceAtLeast(0f))
 
-        main.draw(
+        mainImage.draw(
             canvas,
             lerp(lerp(CHIP_X, STAGE_WIDTH / 2, flight), MAIN_X, settled),
             lerp(lerp(CHIP_Y, CENTER_Y, flight), MAIN_PILL_TOP + MAIN_PILL_HEIGHT / 2, settled),
@@ -262,9 +278,7 @@ internal class ReactionsCard private constructor(environment: CardEnvironment) :
     }
 
     private fun drawTotals(canvas: Canvas, time: Float) {
-        givenStat.draw(canvas, time, SIDE, 556f)
-
-        if (received > 0)
-            receivedStat.draw(canvas, time, STAGE_WIDTH - SIDE, 556f)
+        totalStat.draw(canvas, time, SIDE, 556f)
+        extraStat?.draw(canvas, time, STAGE_WIDTH - SIDE, 556f)
     }
 }

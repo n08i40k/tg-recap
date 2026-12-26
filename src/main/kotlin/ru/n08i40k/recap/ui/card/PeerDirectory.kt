@@ -1,7 +1,6 @@
 package ru.n08i40k.recap.ui.card
 
 import androidx.annotation.WorkerThread
-import kotlin.math.abs
 import org.telegram.messenger.ContactsController
 import org.telegram.messenger.DialogObject
 import org.telegram.messenger.ImageLocation
@@ -13,6 +12,7 @@ import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.AvatarDrawable
 import ru.n08i40k.recap.i18n.Strings
+import kotlin.math.abs
 
 internal interface PeerDirectory {
     fun nameOf(dialogId: Long): String
@@ -117,6 +117,28 @@ internal class AnonymousPartnerDirectory(
     private companion object {
         const val PARTNER_COLOR_ID = 5L
     }
+}
+
+// подписчики на картинках не показываются никогда, а канал только с разрешения
+internal class SharedChannelDirectory(
+    private val peers: PeerDirectory?
+) : PeerDirectory {
+    private companion object {
+        const val COLORS = 7
+    }
+
+    override fun nameOf(dialogId: Long): String =
+        peers?.nameOf(dialogId)?.takeIf { dialogId < 0 }
+            ?: Strings.peer_channel()
+
+    override fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        if (peers != null && dialogId < 0)
+            peers.bindAvatar(dialogId, receiver, textSize, isLarge)
+        else
+            bindStub(abs(dialogId) % COLORS, nameOf(-1L), receiver, textSize)
+
+    override fun bindSelf(receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
+        bindStub(1L, nameOf(-1L), receiver, textSize)
 }
 
 internal class AnonymousPeerDirectory(

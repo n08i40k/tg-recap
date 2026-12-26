@@ -8,6 +8,7 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ChatActivity
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.ChannelAccess
 import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.ui.build.BuildSheet
 import ru.n08i40k.recap.ui.stats.StatsFragment
@@ -20,6 +21,10 @@ class DrawerMenu {
         const val PERSON_CONDITION =
             "isdef user && user != null && !user.bot && !user.self && !user.support" +
                     " && user.id != 777000 && (!(isdef encryptedChat) || encryptedChat == null)"
+
+        const val CHANNEL_CONDITION =
+            "isdef chat && chat != null && chat.broadcast && !chat.megagroup" +
+                    " && (chat.creator || chat.admin_rights != null)"
     }
 
     fun MenuScope.build() {
@@ -38,6 +43,15 @@ class DrawerMenu {
             condition = PERSON_CONDITION
 
             onClick(::openPairRecap)
+        }
+
+        inChatActionMenu("recap_channel") {
+            text = Strings.menu_channel_title()
+            icon = "msg_stats"
+            priority = 902
+            condition = CHANNEL_CONDITION
+
+            onClick(::openChannelRecap)
         }
 
         inChatActionMenu("recap_chat") {
@@ -67,6 +81,22 @@ class DrawerMenu {
         }
 
         BuildSheet.open(activity, accountId, subject = RecapSubject.Person(dialogId))
+    }
+
+    private fun openChannelRecap(context: Map<String, Any>) = runOnMainThread {
+        val activity = LaunchActivity.getSafeLastFragment()?.parentActivity
+            ?: return@runOnMainThread
+
+        val accountId = UserConfig.selectedAccount
+        val dialogId = dialogIdOf(context)
+            ?.takeIf { ChannelAccess.find(accountId, it) != null }
+
+        if (dialogId == null) {
+            BulletinHelper.show(R.raw.error, Strings.channel_unavailable())
+            return@runOnMainThread
+        }
+
+        BuildSheet.open(activity, accountId, subject = RecapSubject.Channel(dialogId))
     }
 
     private fun isPerson(accountId: Int, dialogId: Long): Boolean {

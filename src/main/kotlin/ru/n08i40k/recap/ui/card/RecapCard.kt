@@ -10,6 +10,9 @@ import ru.n08i40k.recap.core.palette.CardPalette
 import ru.n08i40k.recap.core.palette.RecapPalette
 import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapReport
+import ru.n08i40k.recap.ui.card.channel.ChannelContent
+import ru.n08i40k.recap.ui.card.channel.ChannelIntroCard
+import ru.n08i40k.recap.ui.card.channel.createChannelCards
 import ru.n08i40k.recap.ui.card.pair.PairIntroCard
 import ru.n08i40k.recap.ui.card.pair.createPairCards
 import kotlin.math.roundToInt
@@ -26,6 +29,7 @@ internal class CardEnvironment(
     val openMessage: ((MessageRef, cardKey: String) -> Unit)? = null,
     val pair: PairReport? = null,
     val startTexts: Map<Int, String> = emptyMap(),
+    val channel: ChannelContent? = null,
 )
 
 internal class CardFrame(
@@ -112,6 +116,9 @@ internal fun createCards(environment: CardEnvironment): List<RecapCard> {
     if (environment.pair != null)
         return createPairCards(environment, environment.pair)
 
+    if (environment.channel != null)
+        return createChannelCards(environment, environment.channel)
+
     if (environment.report.volume.sent == 0)
         return emptyList()
 
@@ -152,6 +159,7 @@ internal fun createPlayerCards(environment: CardEnvironment): List<RecapCard> {
 
     val intro = environment.pair
         ?.let { PairIntroCard(environment, it) }
+        ?: environment.channel?.let { ChannelIntroCard(environment, it) }
         ?: IntroCard(environment)
 
     return listOf(intro) + cards

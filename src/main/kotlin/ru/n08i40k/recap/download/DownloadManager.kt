@@ -21,6 +21,7 @@ import ru.n08i40k.recap.storage.AccountStatsStorage
 import ru.n08i40k.recap.storage.MonthStorage
 import ru.n08i40k.recap.util.BulletinHelper
 import ru.n08i40k.recap.util.Logger
+import java.time.LocalDate
 
 class DownloadManager(
     private val scope: CoroutineScope,
@@ -81,18 +82,17 @@ class DownloadManager(
 
     private suspend fun download(request: DownloadRequest): Int {
         val accountId = request.accountId
+
+        if (request.subject is RecapSubject.Channel) {
+            downloadChannel(request, request.subject.chatId)
+            return 0
+        }
+
         val ownerUserId = UserConfig.getInstance(accountId).clientUserId
         val account = repository.collect(accountId, ownerUserId) { _, _ -> }
         val today = account.now.atZone(account.zone).toLocalDate()
 
-        val requester = TelegramRequester(
-            accountId,
-            responseCache,
-            awaitAllowed = { awaitAllowed(accountId) },
-            onWait = { seconds -> updateProgress { it.copy(waitSeconds = seconds) } },
-            onSent = { count -> updateProgress { it.copy(sentRequests = count) } }
-        )
-
+        val requester = createRequester(accountId, responseCache)
         val period = request.period ?: RecapPeriod.default(today)
 
         if (request.subject == RecapSubject.Account)
@@ -117,8 +117,30 @@ class DownloadManager(
         return when (val subject = request.subject) {
             RecapSubject.Account -> downloader.download(request.mode, request.maxChats)
             is RecapSubject.Person -> downloader.downloadPerson(subject.chatId)
+            is RecapSubject.Channel -> error("channels are downloaded separately")
         }
     }
+
+    // просмотры меняются, поэтому сохранённые ответы сервера для канала не подходят
+    private suspend fun downloadChannel(request: DownloadRequest, dialogId: Long) =
+        ChannelDownloader(
+            request.accountId,
+            dialogId,
+            request.period ?: RecapPeriod.default(LocalDate.now()),
+            storage,
+            createRequester(request.accountId, responseCache = null)
+        ) { fraction ->
+            updateProgress { it.copy(totalChats = 1, chatFraction = fraction) }
+        }.download()
+
+    private fun createRequester(accountId: Int, responseCache: ResponseCache?) =
+        TelegramRequester(
+            accountId,
+            responseCache,
+            awaitAllowed = { awaitAllowed(accountId) },
+            onWait = { seconds -> updateProgress { it.copy(waitSeconds = seconds) } },
+            onSent = { count -> updateProgress { it.copy(sentRequests = count) } }
+        )
 
     private suspend fun downloadAccountStats(
         requester: TelegramRequester,

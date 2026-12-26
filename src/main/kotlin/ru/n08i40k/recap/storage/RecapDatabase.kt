@@ -8,14 +8,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import org.telegram.messenger.ApplicationLoader
 
 @Database(
-    entities = [StoredMonth::class, StoredLogin::class],
-    version = 4,
+    entities = [StoredMonth::class, StoredLogin::class, StoredChannelSnapshot::class],
+    version = 5,
     exportSchema = false
 )
 abstract class RecapDatabase : RoomDatabase() {
     abstract fun storedMonthDao(): StoredMonthDao
 
     abstract fun storedLoginDao(): StoredLoginDao
+
+    abstract fun channelSnapshotDao(): ChannelSnapshotDao
 
     companion object {
         private const val NAME = "recap"
@@ -27,7 +29,7 @@ abstract class RecapDatabase : RoomDatabase() {
                 NAME
             )
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(AddMirroredMonths)
+                .addMigrations(AddMirroredMonths, AddChannelSnapshots)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }
@@ -67,4 +69,23 @@ private object AddMirroredMonths : Migration(3, 4) {
         )
         db.execSQL("DROP TABLE chat_month_old")
     }
+}
+
+private object AddChannelSnapshots : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) =
+        db.execSQL(
+            """
+            CREATE TABLE channel_snapshot (
+                owner_user_id INTEGER NOT NULL,
+                channel_id INTEGER NOT NULL,
+                period_start INTEGER NOT NULL,
+                period_end INTEGER NOT NULL,
+                time_zone TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                saved_at INTEGER NOT NULL,
+                payload BLOB NOT NULL,
+                PRIMARY KEY(owner_user_id, channel_id, period_start, period_end, time_zone)
+            )
+            """
+        )
 }

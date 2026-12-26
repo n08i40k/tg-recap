@@ -12,7 +12,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,10 +40,13 @@ import ru.n08i40k.recap.ui.card.CardEnvironment
 import ru.n08i40k.recap.ui.card.CardLabels
 import ru.n08i40k.recap.ui.card.PeerDirectory
 import ru.n08i40k.recap.ui.card.Phrasing
+import ru.n08i40k.recap.ui.card.SharedChannelDirectory
 import ru.n08i40k.recap.ui.card.VisiblePeerDirectory
+import ru.n08i40k.recap.ui.card.channel.ChannelContent
 import ru.n08i40k.recap.ui.card.createCards
 import ru.n08i40k.recap.util.dp
 import ru.n08i40k.recap.util.runOnMainThread
+import java.io.File
 
 internal class ShareSheet(
     activity: Activity,
@@ -58,6 +60,7 @@ internal class ShareSheet(
     firstKey: String,
     private val pair: PairReport?,
     private val startTexts: Map<Int, String>,
+    private val channel: ChannelContent?,
     private val onShared: () -> Unit
 ) : BottomSheet(activity, false), EjectNotifier.Delegate {
     private companion object {
@@ -213,6 +216,11 @@ internal class ShareSheet(
             }
         )
 
+        if (channel != null) {
+            addChannelOptions(this)
+            return@apply
+        }
+
         addOption(this, Strings.share_option_names(), options.showsNames) {
             options = options.copy(showsNames = it)
         }
@@ -234,6 +242,21 @@ internal class ShareSheet(
         }
         addOption(this, Strings.share_option_self(), options.showsSelf) {
             options = options.copy(showsSelf = it)
+        }
+    }
+
+    private fun addChannelOptions(parent: LinearLayout) {
+        addOption(parent, Strings.share_option_channel(), options.showsSelf) {
+            options = options.copy(showsSelf = it)
+        }
+        addOption(parent, Strings.share_option_posts(), options.showsPosts) {
+            options = options.copy(showsPosts = it)
+        }
+        addOption(parent, Strings.share_option_audience(), options.showsAudience) {
+            options = options.copy(showsAudience = it)
+        }
+        addOption(parent, Strings.share_option_numbers(), options.showsExactNumbers) {
+            options = options.copy(showsExactNumbers = it)
         }
     }
 
@@ -311,6 +334,7 @@ internal class ShareSheet(
         val self = peers.takeIf { options.showsSelf }
 
         val shownPeers = when {
+            channel != null -> SharedChannelDirectory(self)
             options.showsNames -> VisiblePeerDirectory(peers, self)
             pair != null -> AnonymousPartnerDirectory(self)
             else -> AnonymousPeerDirectory(self)
@@ -325,7 +349,8 @@ internal class ShareSheet(
             phrasing,
             gifts = gifts,
             pair = pair?.let { Redactor.redact(it, options) },
-            startTexts = if (options.showsWords) startTexts else emptyMap()
+            startTexts = if (options.showsWords) startTexts else emptyMap(),
+            channel = channel?.let(::redact)
         )
 
         images.forEach { it.card.detach() }
@@ -340,8 +365,18 @@ internal class ShareSheet(
         refreshPreviews()
     }
 
+    private fun redact(channel: ChannelContent) =
+        ChannelContent(
+            Redactor.redact(channel.report, options),
+            if (options.showsPosts) channel.previews else emptyMap(),
+            channel.subscriberIds
+        )
+
     private fun titleOf(labels: CardLabels): String {
-        if (pair != null)
+        if (channel != null && options.showsSelf)
+            return Strings.player_pair_title(peers.nameOf(channel.report.channelId), labels.periodName)
+
+        if (pair != null || channel != null)
             return Strings.player_title(labels.periodName)
 
         val title = Strings.player_title(labels.periodName)

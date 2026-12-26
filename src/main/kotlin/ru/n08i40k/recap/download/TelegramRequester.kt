@@ -68,7 +68,10 @@ internal class TelegramRequester(
         return response
     }
 
-    suspend fun request(request: TLObject): TLObject {
+    suspend fun request(
+        request: TLObject,
+        datacenterId: Int = ConnectionsManager.DEFAULT_DATACENTER_ID
+    ): TLObject {
         repeat(MAX_ATTEMPTS) { attempt ->
             awaitFloodEnd()
             awaitAllowed()
@@ -76,7 +79,7 @@ internal class TelegramRequester(
 
             onSent(++sentRequests)
 
-            val outcome = withTimeoutOrNull(TIMEOUT_MS) { send(request) }
+            val outcome = withTimeoutOrNull(TIMEOUT_MS) { send(request, datacenterId) }
 
             when (outcome) {
                 is Outcome.Success -> {
@@ -92,7 +95,7 @@ internal class TelegramRequester(
         throw RequestException("NO_RESPONSE")
     }
 
-    private suspend fun send(request: TLObject): Outcome =
+    private suspend fun send(request: TLObject, datacenterId: Int): Outcome =
         suspendCancellableCoroutine { continuation ->
             val connections = ConnectionsManager.getInstance(accountId)
 
@@ -108,7 +111,12 @@ internal class TelegramRequester(
                         )
                     }
                 },
-                FLAGS
+                null,
+                null,
+                FLAGS,
+                datacenterId,
+                ConnectionsManager.ConnectionTypeGeneric,
+                true
             )
 
             continuation.invokeOnCancellation { connections.cancelRequest(requestId, true) }

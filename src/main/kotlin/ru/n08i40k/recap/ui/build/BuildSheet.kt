@@ -2,10 +2,10 @@ package ru.n08i40k.recap.ui.build
 
 import android.app.Activity
 import android.widget.FrameLayout
-import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.telegram.messenger.SharedConfig
+import org.telegram.messenger.UserConfig
 import org.telegram.ui.ActionBar.BottomSheet
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.core.report.RecapPeriod
@@ -13,11 +13,13 @@ import ru.n08i40k.recap.download.DownloadMode
 import ru.n08i40k.recap.download.DownloadRequest
 import ru.n08i40k.recap.download.DownloadState
 import ru.n08i40k.recap.event.eject.EjectNotifier
+import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.ui.player.PlayerOptions
 import ru.n08i40k.recap.ui.player.RecapPlayerDialog
 import ru.n08i40k.recap.ui.stats.StatsFragment
 import ru.n08i40k.recap.util.runOnMainThread
+import java.time.LocalDate
 
 internal class BuildSheet private constructor(
     private val activity: Activity,
@@ -74,6 +76,19 @@ internal class BuildSheet private constructor(
             return
         }
 
+        if (subject is RecapSubject.Channel) {
+            content.addView(
+                ChannelOptionsView(
+                    activity,
+                    shownPeriod,
+                    ::findSavedDate,
+                    onDownload = { start(DownloadMode.EVERYTHING, it) },
+                    onOpen = { start(null, it) }
+                )
+            )
+            return
+        }
+
         content.addView(
             BuildOptionsView(
                 activity,
@@ -88,10 +103,29 @@ internal class BuildSheet private constructor(
         )
     }
 
+    private fun findSavedDate(period: RecapPeriod, onFound: (Int?) -> Unit) {
+        val channelId = (subject as? RecapSubject.Channel)?.chatId
+            ?: return
+
+        val ownerUserId = UserConfig.getInstance(accountId).clientUserId
+
+        Plugin.getInstance().backgroundScope.launch {
+            val savedDate = Plugin.getInstance().recapRepository
+                .loadChannel(ownerUserId, channelId, period)
+                ?.savedAt
+
+            runOnMainThread { onFound(savedDate) }
+        }
+    }
+
     private fun showProgress(): BuildProgressView {
         val view = BuildProgressView(
             activity,
-            isSingleChat = subject is RecapSubject.Person,
+            singleChatStatus = when (subject) {
+                RecapSubject.Account -> null
+                is RecapSubject.Person -> Strings.build_pair_progress()
+                is RecapSubject.Channel -> Strings.build_channel_progress()
+            },
             onPause = ::togglePause,
             onShow = ::showResult,
             onStop = {

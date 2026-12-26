@@ -73,6 +73,7 @@ internal object DebugCommands : BroadcastReceiver() {
 
         when (intent.getStringExtra("command")) {
             "report" -> DebugTasks.buildReport(accountId)
+            "channel" -> DebugTasks.probeChannel(accountId, intent.getStringExtra("name").orEmpty())
             "pair" -> DebugTasks.buildPair(accountId, intent.getIntExtra("place", 0))
             "download-pair" -> DebugTasks.downloadPair(accountId, intent.getIntExtra("place", 0))
             "unhide" -> HiddenChats.clear(UserConfig.getInstance(accountId).clientUserId)
@@ -89,6 +90,12 @@ internal object DebugCommands : BroadcastReceiver() {
             "clear-responses" -> FileResponseCache.clear()
 
             "render" -> DebugTasks.renderCards(
+                accountId,
+                themes.getValue(intent.getStringExtra("theme") ?: "dark"),
+                intent.getStringExtra("shots") ?: "card:0:9"
+            )
+
+            "render-channel" -> DebugTasks.renderChannel(
                 accountId,
                 themes.getValue(intent.getStringExtra("theme") ?: "dark"),
                 intent.getStringExtra("shots") ?: "card:0:9"

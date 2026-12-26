@@ -1,5 +1,6 @@
 package ru.n08i40k.recap.core.share
 
+import ru.n08i40k.recap.core.channel.ChannelReport
 import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapReport
 
@@ -10,6 +11,8 @@ data class ShareOptions(
     val showsAccount: Boolean = false,
     val showsExactNumbers: Boolean = true,
     val showsSelf: Boolean = true,
+    val showsPosts: Boolean = true,
+    val showsAudience: Boolean = false,
 )
 
 object Redactor {
@@ -48,6 +51,18 @@ object Redactor {
             theirs = redact(pair.theirs, options),
             commonWords = if (options.showsWords) pair.commonWords else emptyList()
         )
+    }
+
+    fun redact(channel: ChannelReport, options: ShareOptions): ChannelReport {
+        var redacted = channel
+
+        if (!options.showsPosts)
+            redacted = redacted.copy(content = hideWords(redacted.content))
+
+        if (!options.showsAudience)
+            redacted = redacted.copy(audience = null, reach = null, subscribers = 0)
+
+        return redacted
     }
 
     private fun hideChats(report: RecapReport): RecapReport {

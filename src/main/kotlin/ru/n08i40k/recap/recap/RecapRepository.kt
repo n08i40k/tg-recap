@@ -2,6 +2,9 @@ package ru.n08i40k.recap.recap
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import ru.n08i40k.recap.core.channel.ChannelReport
+import ru.n08i40k.recap.core.channel.ChannelReportBuilder
+import ru.n08i40k.recap.core.channel.ChannelSnapshot
 import ru.n08i40k.recap.core.month.monthOf
 import ru.n08i40k.recap.core.report.PairReport
 import ru.n08i40k.recap.core.report.RecapPeriod
@@ -87,6 +90,30 @@ class RecapRepository(
         val requested = period ?: RecapPeriod.default(today)
 
         ReportLoader(storage).loadPair(account, resolve(requested, account, today), chat)
+    }
+
+    suspend fun loadChannel(
+        ownerUserId: Long,
+        channelId: Long,
+        period: RecapPeriod
+    ): ChannelReport? {
+        val zone = ZoneId.systemDefault()
+
+        val snapshot = storage.loadChannel(ownerUserId, channelId, period, zone)
+            ?: return null
+
+        return ChannelReportBuilder(shownPeriod(period, snapshot, zone), zone).build(channelId, snapshot)
+    }
+
+    private fun shownPeriod(period: RecapPeriod, snapshot: ChannelSnapshot, zone: ZoneId): RecapPeriod {
+        if (period != RecapPeriod.ALL_TIME)
+            return period
+
+        fun dayOf(date: Int) = Instant.ofEpochSecond(date.toLong()).atZone(zone).toLocalDate()
+
+        val firstPost = snapshot.posts.minOfOrNull { it.date } ?: snapshot.savedAt
+
+        return RecapPeriod.allTime(dayOf(firstPost), dayOf(snapshot.savedAt))
     }
 
     suspend fun collect(

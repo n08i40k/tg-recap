@@ -2,17 +2,21 @@ package ru.n08i40k.recap.storage
 
 import org.telegram.messenger.UserConfig
 import ru.n08i40k.recap.core.account.LoginEvent
+import ru.n08i40k.recap.core.channel.ChannelSnapshot
+import ru.n08i40k.recap.core.channel.ChannelSnapshotCodec
 import ru.n08i40k.recap.core.history.Coverage
 import ru.n08i40k.recap.core.month.ChatMonth
 import ru.n08i40k.recap.core.month.ChatMonthCodec
 import ru.n08i40k.recap.core.month.TraceFlag
 import ru.n08i40k.recap.core.month.startOfMonth
+import ru.n08i40k.recap.core.report.RecapPeriod
 import java.time.Instant
 import java.time.ZoneId
 
 class MonthStorage(
     private val dao: StoredMonthDao,
-    private val loginDao: StoredLoginDao
+    private val loginDao: StoredLoginDao,
+    private val channelDao: ChannelSnapshotDao
 ) {
     private companion object {
         const val OPEN_MONTH_FRESHNESS_SECONDS = 12 * 60 * 60
@@ -56,6 +60,43 @@ class MonthStorage(
         loginDao.find(ownerUserId)
             .map { LoginEvent(it.date, it.kind, it.device, it.place) }
 
+    suspend fun saveChannel(
+        ownerUserId: Long,
+        channelId: Long,
+        period: RecapPeriod,
+        zone: ZoneId,
+        snapshot: ChannelSnapshot
+    ) =
+        channelDao.insert(
+            StoredChannelSnapshot(
+                ownerUserId,
+                channelId,
+                period.start.toEpochDay(),
+                period.endExclusive.toEpochDay(),
+                zone.id,
+                ChannelSnapshotCodec.VERSION,
+                snapshot.savedAt,
+                ChannelSnapshotCodec.encode(snapshot)
+            )
+        )
+
+    suspend fun loadChannel(
+        ownerUserId: Long,
+        channelId: Long,
+        period: RecapPeriod,
+        zone: ZoneId
+    ): ChannelSnapshot? =
+        channelDao
+            .find(
+                ownerUserId,
+                channelId,
+                period.start.toEpochDay(),
+                period.endExclusive.toEpochDay(),
+                zone.id,
+                ChannelSnapshotCodec.VERSION
+            )
+            ?.let { ChannelSnapshotCodec.decode(it.payload) }
+
     suspend fun findMissingMonths(
         ownerUserId: Long,
         chatId: Long,
@@ -78,6 +119,7 @@ class MonthStorage(
 
     suspend fun deleteUnusable() {
         dao.deleteOutdated(ChatMonthCodec.ALGORITHM_VERSION)
+        channelDao.deleteOutdated(ChannelSnapshotCodec.VERSION)
 
         val activeUserIds = (0 until UserConfig.MAX_ACCOUNT_COUNT)
             .map { UserConfig.getInstance(it).apply { loadConfig() } }
@@ -86,6 +128,7 @@ class MonthStorage(
 
         dao.deleteAllExcept(activeUserIds)
         loginDao.deleteAllExcept(activeUserIds)
+        channelDao.deleteAllExcept(activeUserIds)
         HiddenChats.clearAllExcept(activeUserIds)
         AccountStatsStorage.deleteAllExcept(activeUserIds)
     }
@@ -93,6 +136,7 @@ class MonthStorage(
     suspend fun deleteAll() {
         dao.deleteAll()
         loginDao.deleteAll()
+        channelDao.deleteAll()
         AccountStatsStorage.deleteAllExcept(emptyList())
     }
 

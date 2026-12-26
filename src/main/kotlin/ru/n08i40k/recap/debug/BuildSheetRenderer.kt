@@ -6,8 +6,6 @@ import android.graphics.Canvas
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import java.io.File
-import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -19,6 +17,8 @@ import ru.n08i40k.recap.ui.build.BuildOptionsView
 import ru.n08i40k.recap.ui.build.BuildProgressView
 import ru.n08i40k.recap.ui.build.PairOptionsView
 import ru.n08i40k.recap.util.Logger
+import java.io.File
+import java.time.LocalDate
 
 internal object BuildSheetRenderer {
     private const val WIDTH = 1080
@@ -58,7 +58,7 @@ internal object BuildSheetRenderer {
             save(activity, options, name)
         }
 
-        val progress = BuildProgressView(activity, isSingleChat = false, {}, {}, {})
+        val progress = BuildProgressView(activity, singleChatStatus = null, {}, {}, {})
 
         progress.show(DownloadProgress(doneChats = 97, totalChats = 225, sentRequests = 400))
         save(activity, progress, "build-progress")

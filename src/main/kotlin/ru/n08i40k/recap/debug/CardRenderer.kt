@@ -3,7 +3,6 @@ package ru.n08i40k.recap.debug
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
-import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,10 +19,12 @@ import ru.n08i40k.recap.ui.card.CardBackground
 import ru.n08i40k.recap.ui.card.CardEnvironment
 import ru.n08i40k.recap.ui.card.CardLabels
 import ru.n08i40k.recap.ui.card.RecapCard
+import ru.n08i40k.recap.ui.card.channel.ChannelContent
 import ru.n08i40k.recap.ui.card.createPlayerCards
 import ru.n08i40k.recap.ui.player.PlayerOptions
 import ru.n08i40k.recap.ui.player.RecapPlayerView
 import ru.n08i40k.recap.util.Logger
+import java.io.File
 
 internal object CardRenderer {
     private const val WIDTH = 1080
@@ -41,9 +42,16 @@ internal object CardRenderer {
             Shot(name, card.toInt(), time.toFloat())
         }
 
-    suspend fun render(accountId: Int, colors: ThemeColors, shots: String, pair: PairReport? = null) = mutex.withLock {
+    suspend fun render(
+        accountId: Int,
+        colors: ThemeColors,
+        shots: String,
+        pair: PairReport? = null,
+        channel: ChannelContent? = null
+    ) = mutex.withLock {
         val ownerUserId = UserConfig.getInstance(accountId).clientUserId
         val report = pair?.mine
+            ?: channel?.report?.content
             ?: Plugin.getInstance().recapRepository
                 .load(accountId, ownerUserId) { _, _ -> }
                 .let(::withDemoTexts)
@@ -53,7 +61,7 @@ internal object CardRenderer {
             val isSaved = CompletableDeferred<Unit>()
 
             AndroidUtilities.runOnUIThread {
-                val (view, cards) = viewOf(accountId, report, colors, pattern, shot, pair)
+                val (view, cards) = viewOf(accountId, report, colors, pattern, shot, pair, channel)
 
                 AndroidUtilities.runOnUIThread({
                     save(view, shot.name)
@@ -74,7 +82,8 @@ internal object CardRenderer {
         colors: ThemeColors,
         pattern: Bitmap?,
         shot: Shot,
-        pair: PairReport?
+        pair: PairReport?,
+        channel: ChannelContent?
     ): Pair<View, List<RecapCard>> {
         val palette = RecapPalette(colors)
         val labels = CardLabels(report.period)
@@ -91,7 +100,8 @@ internal object CardRenderer {
             demoFirstMessages(report),
             openMessage = { _, _ -> },
             pair = pair,
-            startTexts = pair?.let(DemoPair::startTexts).orEmpty()
+            startTexts = pair?.let(DemoPair::startTexts).orEmpty(),
+            channel = channel
         )
 
         val view = RecapPlayerView(
