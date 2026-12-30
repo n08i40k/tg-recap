@@ -23,7 +23,7 @@ from ui.bulletin import BulletinHelper
 
 __id__ = "recap"
 __name__ = "Recap"
-__description__ = "Итоги года в Telegram: сообщения, люди, слова и привычки"
+__description__ = "Рекап за год или любой другой период: сообщения, люди, слова, эмодзи, звонки.\nЕсть отдельный рекап лички и своего канала.\n\nВсё считается на телефоне."
 __author__ = "@n08i40k_extera | @CactusPlugins"
 __icon__ = "ColorfulFontEmoji/53"
 __version__ = "0.1.0"
