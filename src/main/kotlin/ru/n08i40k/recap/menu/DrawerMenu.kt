@@ -30,6 +30,7 @@ class DrawerMenu {
     fun MenuScope.build() {
         inDrawerMenu("recap") {
             text = Strings.menu_recap_title()
+            subtext = Strings.menu_recap_info()
             icon = "msg_menu_stories"
             priority = 900
 
@@ -46,7 +47,8 @@ class DrawerMenu {
 
         inChatActionMenu("recap_pair") {
             text = Strings.menu_pair_title()
-            icon = "msg_stats"
+            subtext = Strings.menu_pair_subtitle()
+            icon = "msg_menu_stories"
             priority = 901
             condition = PERSON_CONDITION
 
@@ -55,7 +57,8 @@ class DrawerMenu {
 
         inChatActionMenu("recap_channel") {
             text = Strings.menu_channel_title()
-            icon = "msg_stats"
+            subtext = Strings.menu_channel_subtitle()
+            icon = "msg_menu_stories"
             priority = 902
             condition = CHANNEL_CONDITION
 
@@ -64,6 +67,7 @@ class DrawerMenu {
 
         inChatActionMenu("recap_chat") {
             text = Strings.menu_chat_title()
+            subtext = Strings.menu_chat_subtitle()
             icon = "msg_stats"
             priority = 900
 

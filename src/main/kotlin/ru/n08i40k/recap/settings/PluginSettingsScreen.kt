@@ -27,7 +27,7 @@ class PluginSettingsScreen {
 
         text {
             text = Strings.settings_recap_open()
-            icon = "msg_stats"
+            icon = "msg_menu_stories"
             accent = true
 
             onClick {
