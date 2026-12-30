@@ -131,6 +131,7 @@ class MonthStorage(
         channelDao.deleteAllExcept(activeUserIds)
         HiddenChats.clearAllExcept(activeUserIds)
         AccountStatsStorage.deleteAllExcept(activeUserIds)
+        CollectedChats.deleteAllExcept(activeUserIds)
     }
 
     suspend fun deleteAll() {
@@ -138,6 +139,7 @@ class MonthStorage(
         loginDao.deleteAll()
         channelDao.deleteAll()
         AccountStatsStorage.deleteAllExcept(emptyList())
+        CollectedChats.deleteAllExcept(emptyList())
     }
 
     // клиент мог очистить кеш, и месяц прочитан хуже, чем в прошлый раз

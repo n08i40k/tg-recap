@@ -4,6 +4,7 @@ import org.telegram.messenger.UserConfig
 import ru.n08i40k.recap.cache.CacheDatabase
 import ru.n08i40k.recap.cache.CacheMessageReader
 import ru.n08i40k.recap.cache.DialogCatalog
+import ru.n08i40k.recap.cache.DialogFingerprintReader
 import ru.n08i40k.recap.cache.HistoryCoverageReader
 import ru.n08i40k.recap.cache.MessageFactMapper
 import ru.n08i40k.recap.core.account.LoginEvent
@@ -12,6 +13,7 @@ import ru.n08i40k.recap.core.chat.ChatInfo
 import ru.n08i40k.recap.core.chat.ChatType
 import ru.n08i40k.recap.core.month.ChatHistoryBuilder
 import ru.n08i40k.recap.core.text.MessageTone
+import ru.n08i40k.recap.storage.CollectedChats
 import ru.n08i40k.recap.storage.MonthStorage
 import java.time.Instant
 import java.time.ZoneId
@@ -43,30 +45,48 @@ class CacheCollector(
 
         val reader = CacheMessageReader(database, MessageFactMapper(ownerUserId))
         val chats = DialogCatalog(accountId).load(database)
-        val logins = ArrayList<LoginEvent>()
         val tone = MessageTone()
 
-        for ((index, chat) in chats.withIndex()) {
-            onProgress(index, chats.size)
+        val version = CollectedChats.versionOf(zone, now.atZone(zone).toLocalDate())
+        val fingerprints = DialogFingerprintReader.read(database)
+        val collected = HashMap<Long, String>()
 
-            val history = ChatHistoryBuilder(chat.type, zone, tone)
+        if (storage.findMonths(ownerUserId, zone).isNotEmpty())
+            collected.putAll(CollectedChats.load(ownerUserId, version))
 
-            for (dialogId in chat.sourceIds) {
-                reader.read(dialogId, 0, now.epochSecond.toInt()) { fact ->
-                    history.add(fact, dialogId)
+        try {
+            for ((index, chat) in chats.withIndex()) {
+                onProgress(index, chats.size)
 
-                    if (dialogId == SERVICE_NOTIFICATIONS_ID)
-                        LoginMessageParser.parse(fact.text, fact.date)?.let(logins::add)
+                val fingerprint = chat.sourceIds
+                    .joinToString("|", prefix = "${chat.type}|") { fingerprints[it].orEmpty() }
+
+                if (collected[chat.id] == fingerprint)
+                    continue
+
+                val history = ChatHistoryBuilder(chat.type, zone, tone)
+                val logins = ArrayList<LoginEvent>()
+
+                for (dialogId in chat.sourceIds) {
+                    reader.read(dialogId, 0, now.epochSecond.toInt()) { fact ->
+                        history.add(fact, dialogId)
+
+                        if (dialogId == SERVICE_NOTIFICATIONS_ID)
+                            LoginMessageParser.parse(fact.text, fact.date)?.let(logins::add)
+                    }
                 }
+
+                val coverages = chat.sourceIds.map { HistoryCoverageReader.read(database, it) }
+                val months = history.build(coverages, now.epochSecond.toInt())
+
+                storage.save(ownerUserId, chat.id, zone, months)
+                storage.saveLogins(ownerUserId, logins)
+
+                collected[chat.id] = fingerprint
             }
-
-            val coverages = chat.sourceIds.map { HistoryCoverageReader.read(database, it) }
-            val months = history.build(coverages, now.epochSecond.toInt())
-
-            storage.save(ownerUserId, chat.id, zone, months)
+        } finally {
+            CollectedChats.save(ownerUserId, version, collected)
         }
-
-        storage.saveLogins(ownerUserId, logins)
 
         CollectedAccount(ownerUserId, zone, now, chats)
     }
