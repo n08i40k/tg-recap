@@ -68,7 +68,7 @@ internal class ShareSheet(
         const val PREVIEW_WIDTH_DP = 132
         const val PREVIEW_HEIGHT_DP = 234
         const val READY_CHECK_MS = 300L
-        const val MAX_READY_CHECKS = 6
+        const val MAX_READY_CHECKS = 20
 
         const val SELECTED_ALPHA = 1f
         const val UNSELECTED_ALPHA = 0.35f
@@ -445,10 +445,12 @@ internal class ShareSheet(
         refreshing = Plugin.getInstance().backgroundScope.launch {
             var unfinished = renderPreviews(shown)
 
-            repeat(MAX_READY_CHECKS) {
+            var checks = 0
+
+            do {
                 delay(READY_CHECK_MS)
                 unfinished = renderPreviews(unfinished)
-            }
+            } while (unfinished.isNotEmpty() && ++checks < MAX_READY_CHECKS)
 
             renderPreviews(shown)
         }
@@ -492,7 +494,7 @@ internal class ShareSheet(
 
         exporting = Plugin.getInstance().backgroundScope.launch {
             repeat(MAX_READY_CHECKS) {
-                if (selected.any { !it.card.isReady })
+                if (onMain { selected.any { !it.card.isReady } })
                     delay(READY_CHECK_MS)
             }
 

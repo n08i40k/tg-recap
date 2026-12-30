@@ -6,7 +6,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.text.Layout
 import android.view.View
-import org.telegram.messenger.ImageReceiver
 import ru.n08i40k.recap.ui.card.BLACK
 import ru.n08i40k.recap.ui.card.CardEnvironment
 import ru.n08i40k.recap.ui.card.CardFonts
@@ -15,16 +14,18 @@ import ru.n08i40k.recap.ui.card.Label
 import ru.n08i40k.recap.ui.card.Pen
 import ru.n08i40k.recap.ui.card.TextBlock
 import ru.n08i40k.recap.ui.card.WHITE
+import ru.n08i40k.recap.ui.card.cardImageReceiver
+import ru.n08i40k.recap.ui.card.isDrawable
 import ru.n08i40k.recap.ui.card.placed
 
 internal class PostImage(
     private val environment: CardEnvironment,
     private val picture: PostPicture
 ) : CardImage {
-    private val receiver = ImageReceiver()
+    private val receiver = cardImageReceiver()
 
     override val isReady: Boolean
-        get() = receiver.hasImageLoaded()
+        get() = receiver.isDrawable
 
     override fun attach(view: View) {
         receiver.setCurrentAccount(environment.accountId)

@@ -60,6 +60,7 @@ internal object EmojiAnimation {
 
         receiver.setAllowStartLottieAnimation(true)
         receiver.setAllowStartAnimation(true)
+        receiver.setAllowDecodeSingleFrame(true)
         receiver.setAutoRepeat(REPEAT_FOREVER)
         receiver.setImage(
             ImageLocation.getForDocument(document),

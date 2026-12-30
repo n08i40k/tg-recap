@@ -16,6 +16,18 @@ internal interface CardImage {
     fun detach()
 }
 
+internal fun cardImageReceiver() =
+    ImageReceiver().apply {
+        // снимок карточки — один кадр, проявиться картинка не успеет
+        setCrossfadeDuration(0)
+    }
+
+// у загруженной анимации первый кадр появляется позже
+internal val ImageReceiver.isDrawable: Boolean
+    get() = hasImageLoaded()
+            && lottieAnimation?.hasBitmap() != false
+            && animation?.hasBitmap() != false
+
 internal class PeerImage(
     private val environment: CardEnvironment,
     private val chatId: Long?,
@@ -30,12 +42,15 @@ internal class PeerImage(
         const val MAX_SMALL_PHOTO_SIZE = 54f
     }
 
-    private val receiver = ImageReceiver()
+    private val receiver = cardImageReceiver()
     private val isLarge = size > MAX_SMALL_PHOTO_SIZE
     private val circle = Path().apply { addCircle(0f, 0f, size / 2, Path.Direction.CW) }
 
+    private val hasOnlyLetters: Boolean
+        get() = receiver.hasStaticThumb() && receiver.imageLocation == null
+
     override val isReady: Boolean
-        get() = receiver.hasImageLoaded()
+        get() = receiver.isDrawable || hasOnlyLetters
 
     override fun attach(view: View) {
         receiver.setCurrentAccount(environment.accountId)
@@ -84,10 +99,10 @@ internal class GiftImage(
         const val MAX_SIZE_DP = 180f
     }
 
-    private val receiver = ImageReceiver()
+    private val receiver = cardImageReceiver()
 
     override val isReady: Boolean
-        get() = receiver.hasImageLoaded()
+        get() = receiver.isDrawable
 
     override fun attach(view: View) {
         receiver.setCurrentAccount(environment.accountId)
@@ -121,13 +136,13 @@ internal class EmojiImage(
         const val GLYPH_SHARE = 0.76f
     }
 
-    private val receiver = ImageReceiver()
+    private val receiver = cardImageReceiver()
 
     private val paint = textPaint(size * GLYPH_SHARE, textColor, CardFonts.regular)
         .apply { textAlign = Paint.Align.CENTER }
 
     override val isReady: Boolean
-        get() = icon is RowIcon.Emoji || receiver.hasImageLoaded()
+        get() = receiver.isDrawable || (icon is RowIcon.Emoji && receiver.imageLocation == null)
 
     override fun attach(view: View) {
         receiver.setCurrentAccount(environment.accountId)
@@ -159,7 +174,7 @@ internal class EmojiImage(
             return
 
         canvas.placed(centerX, centerY, rotation, scale) {
-            if (icon is RowIcon.Emoji && !receiver.hasImageLoaded()) {
+            if (icon is RowIcon.Emoji && !receiver.isDrawable) {
                 paint.color = withAlpha(textColor, alpha)
                 canvas.drawText(icon.emoji, 0f, size * 0.27f, paint)
                 return@placed
