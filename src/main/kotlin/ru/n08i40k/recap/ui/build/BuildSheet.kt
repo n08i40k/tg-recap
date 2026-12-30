@@ -15,6 +15,7 @@ import ru.n08i40k.recap.download.DownloadState
 import ru.n08i40k.recap.event.eject.EjectNotifier
 import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.recap.RecapSubject
+import ru.n08i40k.recap.recap.SubjectCatalog
 import ru.n08i40k.recap.ui.player.PlayerOptions
 import ru.n08i40k.recap.ui.player.RecapPlayerDialog
 import ru.n08i40k.recap.ui.stats.StatsFragment
@@ -73,9 +74,10 @@ internal class BuildSheet private constructor(
         content.removeAllViews()
 
         val shownPeriod = period ?: RecapPeriod.default(LocalDate.now())
+        val option = SubjectCatalog(accountId).find(subject)
 
         if (subject is RecapSubject.Person) {
-            content.addView(PairOptionsView(activity, shownPeriod, ::start))
+            content.addView(PairOptionsView(activity, option, shownPeriod, ::pickSubject, ::start))
             return
         }
 
@@ -83,7 +85,9 @@ internal class BuildSheet private constructor(
             content.addView(
                 ChannelOptionsView(
                     activity,
+                    option,
                     shownPeriod,
+                    ::pickSubject,
                     ::findSavedDate,
                     onDownload = { start(DownloadMode.EVERYTHING, it) },
                     onOpen = { start(null, it) }
@@ -95,8 +99,10 @@ internal class BuildSheet private constructor(
         content.addView(
             BuildOptionsView(
                 activity,
+                option,
                 shownPeriod,
                 opensRecap = onReady == null,
+                onPickSubject = ::pickSubject,
                 onStart = ::start,
                 onStats = {
                     dismiss()
@@ -105,6 +111,16 @@ internal class BuildSheet private constructor(
             )
         )
     }
+
+    private fun pickSubject(period: RecapPeriod) =
+        SubjectPicker(activity, accountId, subject) {
+            this.period = period
+            subject = it
+
+            // загрузка могла начаться, пока открыт список
+            if (progressView == null)
+                showModes()
+        }.show()
 
     private fun findSavedDate(period: RecapPeriod, onFound: (Int?) -> Unit) {
         val channelId = (subject as? RecapSubject.Channel)?.chatId

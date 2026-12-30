@@ -6,13 +6,16 @@ import android.widget.LinearLayout
 import org.telegram.ui.ActionBar.Theme
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.SubjectOption
 import ru.n08i40k.recap.ui.card.CardLabels
 import ru.n08i40k.recap.util.dp
 
 @SuppressLint("ViewConstructor")
 internal class ChannelOptionsView(
     context: Context,
+    subject: SubjectOption,
     private var period: RecapPeriod,
+    onPickSubject: (RecapPeriod) -> Unit,
     private val findSavedDate: (RecapPeriod, onFound: (Int?) -> Unit) -> Unit,
     onDownload: (RecapPeriod) -> Unit,
     onOpen: (RecapPeriod) -> Unit
@@ -35,6 +38,10 @@ internal class ChannelOptionsView(
         addView(
             sheetText(context, Strings.build_channel_title(), 24f, Theme.key_dialogTextBlack, isBold = true),
             sideParams(bottom = 14)
+        )
+        addView(
+            SubjectRowView.createButton(context, subject) { onPickSubject(period) },
+            sideParams(bottom = 14, height = dp(SubjectRowView.HEIGHT))
         )
         addView(
             PeriodChips(context, period) {

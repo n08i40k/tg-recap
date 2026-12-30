@@ -7,12 +7,15 @@ import org.telegram.ui.ActionBar.Theme
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.DownloadMode
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.SubjectOption
 import ru.n08i40k.recap.util.dp
 
 @SuppressLint("ViewConstructor")
 internal class PairOptionsView(
     context: Context,
+    subject: SubjectOption,
     private var period: RecapPeriod,
+    onPickSubject: (RecapPeriod) -> Unit,
     onStart: (DownloadMode?, RecapPeriod) -> Unit
 ) : LinearLayout(context) {
     private companion object {
@@ -27,6 +30,10 @@ internal class PairOptionsView(
         addView(
             sheetText(context, Strings.build_pair_title(), 24f, Theme.key_dialogTextBlack, isBold = true),
             sideParams(bottom = 14)
+        )
+        addView(
+            SubjectRowView.createButton(context, subject) { onPickSubject(period) },
+            sideParams(bottom = 14, height = dp(SubjectRowView.HEIGHT))
         )
         addView(
             PeriodChips(context, period) { period = it },

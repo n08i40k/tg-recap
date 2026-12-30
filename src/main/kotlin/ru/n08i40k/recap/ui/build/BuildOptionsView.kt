@@ -15,13 +15,16 @@ import org.telegram.ui.Stories.recorder.ButtonWithCounterView
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.DownloadMode
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.recap.SubjectOption
 import ru.n08i40k.recap.util.dp
 
 @SuppressLint("ViewConstructor")
 internal class BuildOptionsView(
     context: Context,
+    subject: SubjectOption,
     private var period: RecapPeriod,
     private val opensRecap: Boolean,
+    onPickSubject: (RecapPeriod) -> Unit,
     private val onStart: (DownloadMode?, RecapPeriod) -> Unit,
     private val onStats: (RecapPeriod) -> Unit
 ) : LinearLayout(context) {
@@ -58,6 +61,13 @@ internal class BuildOptionsView(
             sheetText(context, Strings.build_title(), 24f, Theme.key_dialogTextBlack, isBold = true),
             sideParams(bottom = 14)
         )
+
+        if (opensRecap) {
+            addView(
+                SubjectRowView.createButton(context, subject) { onPickSubject(period) },
+                sideParams(bottom = 14, height = dp(SubjectRowView.HEIGHT))
+            )
+        }
 
         addView(
             PeriodChips(context, period) { period = it },

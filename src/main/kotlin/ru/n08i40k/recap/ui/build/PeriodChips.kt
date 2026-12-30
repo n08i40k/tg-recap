@@ -23,7 +23,6 @@ internal class PeriodChips(
 ) : HorizontalScrollView(context) {
     private companion object {
         const val SIDE = 20
-        const val CHIP_TINT = 0.07f
     }
 
     private val chips = LinearLayout(context)
@@ -65,32 +64,41 @@ internal class PeriodChips(
     }
 
     private fun addChip(title: String, isSelected: Boolean, onClick: () -> Unit) {
-        val surface = Theme.getColor(Theme.key_dialogBackground)
-        val accent = Theme.getColor(Theme.key_featuredStickers_addButton)
-
-        val chip = sheetText(
-            context,
-            title,
-            15f,
-            if (isSelected) Theme.key_featuredStickers_buttonText else Theme.key_dialogTextBlack,
-            isBold = true
-        ).apply {
-            this.isSelected = isSelected
-            gravity = Gravity.CENTER
-            setPadding(dp(15), 0, dp(15), 0)
-            setOnClickListener { onClick() }
-
-            background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(
-                    if (isSelected)
-                        accent
-                    else
-                        mix(surface, Theme.getColor(Theme.key_dialogTextBlack), CHIP_TINT)
-                )
-            }
-        }
-
-        chips.addView(chip, LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
+        chips.addView(
+            sheetChip(context, title, isSelected, onClick),
+            LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) }
+        )
     }
 }
+
+private const val SURFACE_TINT = 0.07f
+
+internal fun sheetSurface(radius: Int, isAccent: Boolean = false) =
+    GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(
+            if (isAccent)
+                Theme.getColor(Theme.key_featuredStickers_addButton)
+            else
+                mix(
+                    Theme.getColor(Theme.key_dialogBackground),
+                    Theme.getColor(Theme.key_dialogTextBlack),
+                    SURFACE_TINT
+                )
+        )
+    }
+
+internal fun sheetChip(context: Context, title: String, isSelected: Boolean, onClick: () -> Unit) =
+    sheetText(
+        context,
+        title,
+        15f,
+        if (isSelected) Theme.key_featuredStickers_buttonText else Theme.key_dialogTextBlack,
+        isBold = true
+    ).apply {
+        this.isSelected = isSelected
+        gravity = Gravity.CENTER
+        setPadding(dp(15), 0, dp(15), 0)
+        setOnClickListener { onClick() }
+        background = sheetSurface(radius = 18, isAccent = isSelected)
+    }

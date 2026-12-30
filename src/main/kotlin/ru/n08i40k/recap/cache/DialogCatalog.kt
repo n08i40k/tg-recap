@@ -35,13 +35,21 @@ class DialogCatalog(
     private val messagesStorage = MessagesStorage.getInstance(accountId)
     private val selfUserId = UserConfig.getInstance(accountId).clientUserId
 
-    suspend fun load(database: CacheDatabase): List<ChatInfo> {
-        val dialogs = database
+    suspend fun load(database: CacheDatabase): List<ChatInfo> =
+        createChats(
+            readDialogs(database),
+            database.query(CACHED_CHATS_QUERY) { it.longValue(0) }
+        )
+
+    suspend fun loadDialogs(database: CacheDatabase): List<ChatInfo> =
+        createChats(readDialogs(database), cachedIds = emptyList())
+
+    private suspend fun readDialogs(database: CacheDatabase): Map<Long, DialogRow> =
+        database
             .query(DIALOGS_QUERY) { it.longValue(0) to DialogRow(it.intValue(1), it.intValue(2)) }
             .toMap()
 
-        val cachedIds = database.query(CACHED_CHATS_QUERY) { it.longValue(0) }
-
+    private fun createChats(dialogs: Map<Long, DialogRow>, cachedIds: List<Long>): List<ChatInfo> {
         val candidates = (dialogs.keys + cachedIds)
             .filter { DialogObject.isUserDialog(it) || DialogObject.isChatDialog(it) }
             .map { createCandidate(it, dialogs[it]) }
