@@ -23,7 +23,6 @@ import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.DownloadProgress
 import ru.n08i40k.recap.download.DownloadState
 import ru.n08i40k.recap.i18n.Strings
-import ru.n08i40k.recap.menu.SettingsEntry
 import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.recap.SubjectOption
 import ru.n08i40k.recap.ui.build.BuildOptionsView
@@ -172,7 +171,7 @@ internal object BuildSheetRenderer {
         for (item in items.take(SETTINGS_ITEMS)) {
             val isCell = item.instanceOf(SettingsActivity.SettingCell.Factory::class.java)
 
-            Logger.info("[Settings] cell=$isCell ours=${item.id == SettingsEntry.ITEM_ID}")
+            Logger.info("[Settings] cell=$isCell text=${item.text}")
 
             val view =
                 if (isCell)

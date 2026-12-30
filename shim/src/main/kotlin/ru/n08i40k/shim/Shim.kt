@@ -10,6 +10,9 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.ActionBarLayout
 import org.telegram.ui.Components.UniversalRecyclerView
 import org.telegram.ui.LaunchActivity
+import ru.n08i40k.shim.clientsettings.ClientSettingsCompat
+import ru.n08i40k.shim.clientsettings.ClientSettingsController
+import ru.n08i40k.shim.clientsettings.ClientSettingsItem
 import ru.n08i40k.shim.compat.PluginsControllerCompat
 import ru.n08i40k.shim.drawer.DrawerCompat
 import ru.n08i40k.shim.drawer.DrawerController
@@ -66,6 +69,15 @@ public class Shim(
 
     @Volatile
     private var drawerClosed = false
+
+    private val clientSettingsController: ClientSettingsController? =
+        if (menu != null && ClientSettingsCompat.isAvailable)
+            ClientSettingsController(pluginId, exceptionHandler, onError)
+        else
+            null
+
+    @Volatile
+    private var clientSettingsClosed = false
 
     private var shimUnhooks: Unhooks? = null
     private var pluginUnhooks: Unhooks? = null
@@ -147,6 +159,7 @@ public class Shim(
             .forEach { pluginsController.addMenuItem(pluginId, it) }
 
         installDrawerItems(scope.drawerItems.toList())
+        installClientSettingsItems(scope.clientSettingsItems.toList())
     }
 
     private fun installDrawerItems(items: List<DrawerItem>) {
@@ -171,6 +184,31 @@ public class Shim(
         runOnUiThreadBlocking {
             runCatching { controller.uninstall() }
                 .onFailure { onError("Failed to remove drawer menu items", it) }
+        }
+    }
+
+    private fun installClientSettingsItems(items: List<ClientSettingsItem>) {
+        val controller = clientSettingsController
+            ?: return
+
+        AndroidUtilities.runOnUIThread {
+            if (clientSettingsClosed)
+                return@runOnUIThread
+
+            runCatching { controller.install(items) }
+                .onFailure { onError("Failed to install client settings items", it) }
+        }
+    }
+
+    private fun removeClientSettingsItems() {
+        val controller = clientSettingsController
+            ?: return
+
+        clientSettingsClosed = true
+
+        runOnUiThreadBlocking {
+            runCatching { controller.uninstall() }
+                .onFailure { onError("Failed to remove client settings items", it) }
         }
     }
 
@@ -288,6 +326,7 @@ public class Shim(
         // menu
         removeMenuItems()
         removeDrawerItems()
+        removeClientSettingsItems()
 
         // pills
         removePills()

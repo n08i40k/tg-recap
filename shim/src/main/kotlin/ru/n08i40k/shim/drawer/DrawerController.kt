@@ -5,13 +5,13 @@ import com.exteragram.messenger.plugins.utils.MenuContextBuilder
 import org.mvel2.MVEL
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.NotificationCenter
-import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.Components.ItemOptions
 import ru.n08i40k.shim.hooks.HookExceptionHandler
 import ru.n08i40k.shim.hooks.Unhooks
 import ru.n08i40k.shim.hooks.hooks
+import ru.n08i40k.shim.utils.Icons
 import ru.n08i40k.shim.utils.`MenuContextBuilder$create`
 
 internal class DrawerController(
@@ -31,7 +31,7 @@ internal class DrawerController(
             .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     private val definitions = LinkedHashMap<Int, DrawerItem>()
-    private val iconCache = HashMap<String, Int>()
+    private val icons = Icons()
 
     private var unhooks: Unhooks? = null
 
@@ -134,7 +134,7 @@ internal class DrawerController(
         DrawerCompat.initItemDetails?.let { method ->
             after(method) { param ->
                 for ((id, item) in definitions)
-                    DrawerCompat.putItemDetails(param.thisObject, id, item.text, iconOf(item))
+                    DrawerCompat.putItemDetails(param.thisObject, id, item.text, icons.find(item.icon))
             }
         }
 
@@ -164,7 +164,7 @@ internal class DrawerController(
             } != true)
             return null
 
-        return iconOf(item) to Runnable {
+        return icons.find(item.icon) to Runnable {
             guard(item, "handle click") { item.clickListener.onClick(context) }
         }
     }
@@ -192,20 +192,6 @@ internal class DrawerController(
         fragment?.let { context["fragment"] = it }
 
         return context
-    }
-
-    private fun iconOf(item: DrawerItem): Int {
-        val name = item.icon
-            ?: return R.drawable.msg_plugins
-
-        return iconCache.getOrPut(name) {
-            val appContext = ApplicationLoader.applicationContext
-
-            appContext.resources
-                .getIdentifier(name, "drawable", appContext.packageName)
-                .takeIf { it != 0 }
-                ?: R.drawable.msg_plugins
-        }
     }
 
     private fun defaultOrder(): List<Int> =

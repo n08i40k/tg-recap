@@ -36,6 +36,14 @@ class DrawerMenu {
             onClick(::openRecap)
         }
 
+        inClientSettings("recap") {
+            text = Strings.menu_recap_title()
+            subtext = Strings.menu_recap_info()
+            icon = "msg_filled_stories"
+
+            onClick(::openRecap)
+        }
+
         inChatActionMenu("recap_pair") {
             text = Strings.menu_pair_title()
             icon = "msg_stats"

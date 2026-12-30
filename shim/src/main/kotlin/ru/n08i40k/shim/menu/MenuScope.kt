@@ -1,6 +1,8 @@
 package ru.n08i40k.shim.menu
 
 import com.chaquo.python.PyObject
+import ru.n08i40k.shim.clientsettings.ClientSettingsItem
+import ru.n08i40k.shim.clientsettings.ClientSettingsItemScope
 import ru.n08i40k.shim.drawer.DrawerCompat
 import ru.n08i40k.shim.drawer.DrawerItem
 import ru.n08i40k.shim.utils.`MainMenuHelper$$12_5_1`
@@ -9,6 +11,7 @@ import ru.n08i40k.shim.utils.`MainMenuHelper$$13_2_2`
 public class MenuScope internal constructor() {
     internal val items = mutableListOf<PyObject>()
     internal val drawerItems = mutableListOf<DrawerItem>()
+    internal val clientSettingsItems = mutableListOf<ClientSettingsItem>()
 
     @PublishedApi
     internal fun newItem(type: String, id: String, action: MenuItemScope.() -> Unit) {
@@ -31,6 +34,14 @@ public class MenuScope internal constructor() {
             MenuItemScope("drawer_menu", id)
                 .apply(action)
                 .toDrawerItem()
+        )
+    }
+
+    public fun inClientSettings(id: String, action: ClientSettingsItemScope.() -> Unit) {
+        clientSettingsItems.add(
+            ClientSettingsItemScope(id)
+                .apply(action)
+                .toItem()
         )
     }
 

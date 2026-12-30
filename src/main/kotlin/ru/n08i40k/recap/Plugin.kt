@@ -24,7 +24,6 @@ import ru.n08i40k.recap.extension.resolveLanguageCode
 import ru.n08i40k.recap.i18n.MessagePluralFormatter
 import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.menu.DrawerMenu
-import ru.n08i40k.recap.menu.SettingsEntry
 import ru.n08i40k.recap.recap.RecapRepository
 import ru.n08i40k.recap.settings.PluginSettingsScreen
 import ru.n08i40k.recap.storage.LoggedOutDataCleaner
@@ -140,7 +139,6 @@ class Plugin {
 
     private val settingsScreen = PluginSettingsScreen()
     private val drawerMenu = DrawerMenu()
-    private val settingsEntry = SettingsEntry()
 
     private val shim = Shim(
         ID,
@@ -175,8 +173,6 @@ class Plugin {
                 Strings.status_client_unsupported(getClientVersionName(), SUPPORTED_CLIENT_VERSIONS)
             )
         }
-
-        shim.installHooks { with(settingsEntry) { install() } }
 
         LoggedOutDataCleaner(monthStorage, backgroundScope).start()
         progressBubble.start()
