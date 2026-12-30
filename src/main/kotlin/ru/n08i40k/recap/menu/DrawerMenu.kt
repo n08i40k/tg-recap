@@ -30,7 +30,7 @@ class DrawerMenu {
     fun MenuScope.build() {
         inDrawerMenu("recap") {
             text = Strings.menu_recap_title()
-            icon = "msg_stats"
+            icon = "msg_menu_stories"
             priority = 900
 
             onClick(::openRecap)
