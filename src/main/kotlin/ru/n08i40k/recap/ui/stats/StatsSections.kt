@@ -126,6 +126,11 @@ internal class StatsSections(
             ?: return null
 
         val longest = person.longestConversation
+        val longestDates = longest
+            ?.let { listOf(it.startDate, it.endDate) }
+            ?.map { labels.fullDate(it) }
+            ?.distinct()
+            ?.joinToString(" – ")
 
         return section(
             Strings.stats_relation_title(),
@@ -141,7 +146,7 @@ internal class StatsSections(
                     StatsItem.Row(
                         Strings.stats_relation_longest(),
                         Strings.stats_relation_longest_value(labels.number(it.messages)),
-                        "${labels.fullDate(it.startDate)}, ${labels.duration(it.endDate - it.startDate)}"
+                        "$longestDates, ${labels.duration(it.endDate - it.startDate)}"
                     )
                 },
                 number(Strings.stats_relation_streak(), person.longestStreakDays)
