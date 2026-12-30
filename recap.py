@@ -24,7 +24,7 @@ from ui.bulletin import BulletinHelper
 __id__ = "recap"
 __name__ = "Recap"
 __description__ = "Итоги года в Telegram: сообщения, люди, слова и привычки"
-__author__ = "@n08i40k_extera"
+__author__ = "@n08i40k_extera | @CactusPlugins"
 __icon__ = "ColorfulFontEmoji/53"
 __version__ = "0.1.0"
 __min_version__ = "12.1.1"
