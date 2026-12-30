@@ -47,6 +47,7 @@ public class MenuItemScope internal constructor(
         return DrawerItem(
             key = id,
             text = text!!,
+            subtext = subtext?.takeIf { it.isNotBlank() },
             icon = icon?.takeIf { it.isNotBlank() },
             priority = priority,
             condition = compileCondition(),

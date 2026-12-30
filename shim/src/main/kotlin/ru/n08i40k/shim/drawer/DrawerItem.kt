@@ -6,6 +6,7 @@ import java.io.Serializable
 internal class DrawerItem(
     val key: String,
     val text: String,
+    val subtext: String?,
     val icon: String?,
     val priority: Int,
     val condition: Serializable?,

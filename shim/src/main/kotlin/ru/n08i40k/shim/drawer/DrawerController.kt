@@ -24,6 +24,8 @@ internal class DrawerController(
 
         const val ID_BASE = 0x3000_0000
         const val ID_MASK = 0x0FFF_FFFF
+
+        const val SUBTEXT_ITEM_HEIGHT = 56
     }
 
     private val preferences =
@@ -114,7 +116,15 @@ internal class DrawerController(
                         return@before
                     }
 
-                (param.args[0] as ItemOptions).add(icon, item.text, action)
+                val options = (param.args[0] as ItemOptions).add(icon, item.text, action)
+
+                item.subtext?.let {
+                    options.last?.apply {
+                        setItemHeight(SUBTEXT_ITEM_HEIGHT)
+                        setSubtext(it)
+                    }
+                }
+
                 param.result = true
             }
         }
