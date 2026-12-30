@@ -17,6 +17,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 
 class RecapRepository(
     private val storage: MonthStorage
@@ -27,6 +28,7 @@ class RecapRepository(
     }
 
     private val collectedAccounts = ConcurrentHashMap<Int, CollectedAccount>()
+    private val progressListeners = CopyOnWriteArraySet<(done: Int, total: Int) -> Unit>()
     private val mutex = Mutex()
 
     suspend fun deleteAll() = mutex.withLock {
@@ -42,8 +44,8 @@ class RecapRepository(
         period: RecapPeriod? = null,
         chatId: Long? = null,
         onProgress: (done: Int, total: Int) -> Unit
-    ): RecapReport = mutex.withLock {
-        val account = findAccount(accountId, ownerUserId, SHOWN_FRESHNESS, onProgress)
+    ): RecapReport = lockWithProgress(onProgress) {
+        val account = findAccount(accountId, ownerUserId, SHOWN_FRESHNESS)
 
         val today = account.now.atZone(account.zone).toLocalDate()
 
@@ -51,7 +53,7 @@ class RecapRepository(
         val loader = ReportLoader(storage)
 
         if (chatId != null)
-            return@withLock loader.loadChat(account, resolve(requested, account, today), chatId)
+            return@lockWithProgress loader.loadChat(account, resolve(requested, account, today), chatId)
 
         val resolved = resolve(requested, account, today)
         val hiddenChats = HiddenChats.get(ownerUserId)
@@ -85,11 +87,11 @@ class RecapRepository(
         period: RecapPeriod?,
         chatId: Long,
         onProgress: (done: Int, total: Int) -> Unit
-    ): PairReport? = mutex.withLock {
-        val account = findAccount(accountId, ownerUserId, SHOWN_FRESHNESS, onProgress)
+    ): PairReport? = lockWithProgress(onProgress) {
+        val account = findAccount(accountId, ownerUserId, SHOWN_FRESHNESS)
 
         val chat = account.findPerson(chatId)
-            ?: return@withLock null
+            ?: return@lockWithProgress null
 
         CacheCollector(accountId, storage).collectMirrored(account, chat)
 
@@ -130,7 +132,21 @@ class RecapRepository(
         accountId: Int,
         ownerUserId: Long,
         onProgress: (done: Int, total: Int) -> Unit
-    ): CollectedAccount = mutex.withLock { findAccount(accountId, ownerUserId, FRESHNESS, onProgress) }
+    ): CollectedAccount = lockWithProgress(onProgress) { findAccount(accountId, ownerUserId, FRESHNESS) }
+
+    // сбор мог начать другой экран, ожидающий тоже должен видеть его прогресс
+    private suspend fun <T> lockWithProgress(
+        onProgress: (done: Int, total: Int) -> Unit,
+        block: suspend () -> T
+    ): T {
+        progressListeners.add(onProgress)
+
+        try {
+            return mutex.withLock { block() }
+        } finally {
+            progressListeners.remove(onProgress)
+        }
+    }
 
     private fun findCollected(accountId: Int, ownerUserId: Long, freshness: Duration): CollectedAccount? =
         collectedAccounts[accountId]
@@ -140,10 +156,10 @@ class RecapRepository(
     private suspend fun findAccount(
         accountId: Int,
         ownerUserId: Long,
-        freshness: Duration,
-        onProgress: (done: Int, total: Int) -> Unit
+        freshness: Duration
     ): CollectedAccount =
         findCollected(accountId, ownerUserId, freshness)
-            ?: CacheCollector(accountId, storage).collect(onProgress)
+            ?: CacheCollector(accountId, storage)
+                .collect { done, total -> progressListeners.forEach { it(done, total) } }
                 .also { collectedAccounts[accountId] = it }
 }
