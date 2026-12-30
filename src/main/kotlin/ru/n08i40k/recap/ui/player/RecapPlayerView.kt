@@ -51,6 +51,7 @@ internal class RecapPlayerView(
     private companion object {
         const val MAX_FRAME_SECONDS = 0.05f
         const val TRANSITION_SECONDS = 0.3f
+        const val MAX_TRANSITION_STEP_SECONDS = 0.02f
         const val DISMISS_SHARE = 0.18f
         const val DISMISS_VELOCITY = 1200f
         const val BACK_ZONE_SHARE = 0.33f
@@ -333,7 +334,9 @@ internal class RecapPlayerView(
         val elapsed = ((now - lastFrameAt) / 1000f).coerceIn(0f, MAX_FRAME_SECONDS)
         lastFrameAt = now
 
-        transition = (transition + elapsed / TRANSITION_SECONDS).coerceAtMost(1f)
+        // первый показ карточки рисуется долго, без ограничения шага переход проскакивает
+        val transitionStep = elapsed.coerceAtMost(MAX_TRANSITION_STEP_SECONDS)
+        transition = (transition + transitionStep / TRANSITION_SECONDS).coerceAtMost(1f)
 
         val card = cards.getOrNull(index)
 
