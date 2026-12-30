@@ -78,11 +78,7 @@ internal class PairRecordCard private constructor(
     )
 
     private val note = caption(
-        Strings.card_pair_record_when(
-            labels.dayAndMonth(conversation.startDate),
-            clockOf(startMinute),
-            clockOf(startMinute + minutes)
-        ),
+        period(),
         FINALE + 0.1f
     )
 
@@ -90,6 +86,21 @@ internal class PairRecordCard private constructor(
         "${Strings.title_pair_record_lead()} ${Strings.title_pair_record_main()}: " +
                 Strings.pair_messages(conversation.messages, labels.number(conversation.messages)) +
                 ", $length"
+
+    private fun period(): String {
+        val from = clockOf(startMinute)
+        val to = clockOf(startMinute + minutes)
+
+        if (startMinute + minutes < DAY_MINUTES)
+            return Strings.card_pair_record_when(labels.dayAndMonth(conversation.startDate), from, to)
+
+        return Strings.card_pair_record_when_days(
+            labels.date(conversation.endDate),
+            to,
+            labels.date(conversation.startDate),
+            from
+        )
+    }
 
     private fun clockOf(minute: Int): String {
         val shown = minute % DAY_MINUTES
