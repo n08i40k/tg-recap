@@ -113,6 +113,7 @@ internal class HistoryDownloader(
             account.zone,
             periodMonths,
             target,
+            chat.lastMessageDate,
             isMirrored
         )
 
@@ -270,6 +271,7 @@ internal class HistoryDownloader(
             chat.id,
             account.zone,
             listOf(history.buildMonth(month, coverage, isHistoryStart)),
-            isMirrored
+            readAt = account.now,
+            isMirrored = isMirrored
         )
 }

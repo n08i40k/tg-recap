@@ -27,13 +27,14 @@ class MonthStorage(
         chatId: Long,
         zone: ZoneId,
         months: List<ChatMonth>,
+        readAt: Instant,
         isMirrored: Boolean = false
     ) {
         val stored = dao.findSummaries(ownerUserId, chatId, zone.id, isMirrored)
             .associateBy { it.month }
 
         val updated = months
-            .map { toStored(ownerUserId, chatId, zone, it, isMirrored) }
+            .map { toStored(ownerUserId, chatId, zone, it, readAt, isMirrored) }
             .filterNot { month -> stored[month.month]?.let { isPoorer(month, it, zone) } ?: false }
 
         dao.insert(updated)
@@ -103,6 +104,7 @@ class MonthStorage(
         zone: ZoneId,
         months: IntRange,
         target: Coverage,
+        lastMessageDate: Int?,
         isMirrored: Boolean = false
     ): List<Int> {
         val stored = dao.findSummaries(ownerUserId, chatId, zone.id, isMirrored)
@@ -111,7 +113,7 @@ class MonthStorage(
 
         val ready = stored
             .filter { rankOf(it.coverage) >= rankOf(target) }
-            .filter { isClosed(it, zone) || now - it.savedAt < OPEN_MONTH_FRESHNESS_SECONDS }
+            .filter { isClosed(it, zone) || isOpenMonthFresh(it, zone, now, lastMessageDate) }
             .mapTo(HashSet()) { it.month }
 
         return months.filter { it >= historyStart && it !in ready }
@@ -162,6 +164,20 @@ class MonthStorage(
     private fun isClosed(stored: StoredMonthSummary, zone: ZoneId): Boolean =
         stored.savedAt >= startOfMonth(stored.month + 1, zone)
 
+    private fun isOpenMonthFresh(
+        stored: StoredMonthSummary,
+        zone: ZoneId,
+        now: Int,
+        lastMessageDate: Int?
+    ): Boolean {
+        if (now >= startOfMonth(stored.month + 1, zone))
+            return false
+
+        val hasNoNewMessages = lastMessageDate != null && lastMessageDate < stored.savedAt
+
+        return hasNoNewMessages || now - stored.savedAt < OPEN_MONTH_FRESHNESS_SECONDS
+    }
+
     private fun rankOf(coverage: Coverage): Int =
         when (coverage) {
             Coverage.FULL -> 2
@@ -174,6 +190,7 @@ class MonthStorage(
         chatId: Long,
         zone: ZoneId,
         month: ChatMonth,
+        readAt: Instant,
         isMirrored: Boolean
     ) =
         StoredMonth(
@@ -185,7 +202,7 @@ class MonthStorage(
             ChatMonthCodec.ALGORITHM_VERSION,
             month.coverage,
             month.isHistoryStart,
-            savedAt = Instant.now().epochSecond.toInt(),
+            savedAt = readAt.epochSecond.toInt(),
             messages = month.trace.size + month.othersByDay.sum(),
             ownMessages = (0 until month.trace.size).count { month.trace.has(it, TraceFlag.MINE) },
             payload = ChatMonthCodec.encode(month)

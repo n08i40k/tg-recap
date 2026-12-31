@@ -79,7 +79,7 @@ class CacheCollector(
                 val coverages = chat.sourceIds.map { HistoryCoverageReader.read(database, it) }
                 val months = history.build(coverages, now.epochSecond.toInt())
 
-                storage.save(ownerUserId, chat.id, zone, months)
+                storage.save(ownerUserId, chat.id, zone, months, readAt = now)
                 storage.saveLogins(ownerUserId, logins)
 
                 collected[chat.id] = fingerprint
@@ -107,6 +107,7 @@ class CacheCollector(
                 chat.id,
                 account.zone,
                 history.build(coverages, untilDate),
+                readAt = account.now,
                 isMirrored = true
             )
         }
