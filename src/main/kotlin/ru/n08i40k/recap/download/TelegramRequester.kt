@@ -7,8 +7,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
+import org.telegram.tgnet.RequestDelegate
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import ru.n08i40k.recap.tl.TlMessages
+import java.lang.reflect.Method
 import kotlin.coroutines.resume
 
 open class RequestException(val reason: String) : Exception(reason)
@@ -40,6 +43,10 @@ internal class TelegramRequester(
 
         val FLOOD_REGEX = Regex("""FLOOD_(?:PREMIUM_)?WAIT_(\d+)""")
         val ACCOUNT_ERRORS = listOf("AUTH_KEY", "SESSION_", "USER_DEACTIVATED", "FROZEN_")
+
+        // тип запроса в сигнатуре зависит от версии клиента: TLObject или TLMethod
+        val SEND_REQUEST: Method = ConnectionsManager::class.java.methods
+            .first { it.name == "sendRequest" && it.parameterCount == 8 }
     }
 
     private sealed interface Outcome {
@@ -58,14 +65,14 @@ internal class TelegramRequester(
     var sentRequests = 0
         private set
 
-    suspend fun requestMessages(request: TLObject): TLRPC.messages_Messages {
+    suspend fun requestMessages(request: TLObject): List<TLRPC.Message> {
         responseCache?.read(request)
             ?.let { return it }
 
-        val response = request(request) as TLRPC.messages_Messages
-        responseCache?.write(request, response)
+        val messages = TlMessages.messagesOf(request(request))
+        responseCache?.write(request, messages)
 
-        return response
+        return messages
     }
 
     suspend fun request(
@@ -99,25 +106,28 @@ internal class TelegramRequester(
         suspendCancellableCoroutine { continuation ->
             val connections = ConnectionsManager.getInstance(accountId)
 
-            val requestId = connections.sendRequest(
+            val delegate = RequestDelegate { response, error ->
+                if (continuation.isActive) {
+                    continuation.resume(
+                        if (response != null)
+                            Outcome.Success(response)
+                        else
+                            Outcome.Failure(error)
+                    )
+                }
+            }
+
+            val requestId = SEND_REQUEST.invoke(
+                connections,
                 request,
-                { response, error ->
-                    if (continuation.isActive) {
-                        continuation.resume(
-                            if (response != null)
-                                Outcome.Success(response)
-                            else
-                                Outcome.Failure(error)
-                        )
-                    }
-                },
+                delegate,
                 null,
                 null,
                 FLAGS,
                 datacenterId,
                 ConnectionsManager.ConnectionTypeGeneric,
                 true
-            )
+            ) as Int
 
             continuation.invokeOnCancellation { connections.cancelRequest(requestId, true) }
         }

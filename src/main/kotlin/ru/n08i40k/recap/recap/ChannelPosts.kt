@@ -5,7 +5,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.telegram.messenger.FileLoader
 import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.MessageObject
-import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
@@ -15,14 +14,18 @@ import ru.n08i40k.recap.core.message.MessageKind
 import ru.n08i40k.recap.download.RequestException
 import ru.n08i40k.recap.download.TelegramRequester
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.tl.TlChannels
+import ru.n08i40k.recap.tl.TlChat
+import ru.n08i40k.recap.tl.TlMessages
+import ru.n08i40k.recap.tl.TlPoll
 import ru.n08i40k.recap.ui.card.channel.PollPreview
 import ru.n08i40k.recap.ui.card.channel.PostPicture
 import ru.n08i40k.recap.ui.card.channel.PostPreview
 
 // тексты и картинки постов живут только в памяти, в базу плагина они не попадают
 internal class ChannelPosts(
-    accountId: Int,
-    private val channel: TLRPC.Chat
+    private val accountId: Int,
+    private val channel: TlChat
 ) {
     private companion object {
         const val TIMEOUT_MS = 4_000L
@@ -33,7 +36,6 @@ internal class ChannelPosts(
         const val SHOWN_SUBSCRIBERS = 16
     }
 
-    private val controller = MessagesController.getInstance(accountId)
     private val mapper = MessageFactMapper(UserConfig.getInstance(accountId).clientUserId)
     private val requester =
         TelegramRequester(accountId, responseCache = null, awaitAllowed = {}, onWait = {})
@@ -44,32 +46,18 @@ internal class ChannelPosts(
         if (ids.isEmpty())
             return emptyMap()
 
-        val response = request(
-            TLRPC.TL_channels_getMessages().apply {
-                channel = MessagesController.getInputChannel(this@ChannelPosts.channel)
-                id = ArrayList(ids)
-            }
-        ) as? TLRPC.messages_Messages
-
-        return response?.messages.orEmpty()
+        return request(TlChannels.messagesRequest(channel, ids))
+            ?.let(TlMessages::messagesOf)
+            .orEmpty()
             .mapNotNull { message -> previewOf(message)?.let { message.id to it } }
             .toMap()
     }
 
     suspend fun loadSubscribers(): List<Long> {
-        val response = request(
-            TLRPC.TL_channels_getParticipants().apply {
-                channel = MessagesController.getInputChannel(this@ChannelPosts.channel)
-                filter = TLRPC.TL_channelParticipantsRecent()
-                limit = SUBSCRIBERS_LIMIT
-            }
-        ) as? TLRPC.TL_channels_channelParticipants
-            ?: return emptyList()
+        val response = request(TlChannels.subscribersRequest(channel, SUBSCRIBERS_LIMIT))
 
-        controller.putUsers(response.users, false)
-
-        return response.users
-            .filter { !it.bot && !it.deleted && it.photo?.photo_small != null }
+        return TlChannels.takeSubscribers(accountId, response)
+            .filter { !it.isBot && !it.isDeleted && it.hasPhoto }
             .take(SHOWN_SUBSCRIBERS)
             .map { it.id }
     }
@@ -136,19 +124,12 @@ internal class ChannelPosts(
     }
 
     private fun pollOf(media: TLRPC.TL_messageMediaPoll): PollPreview {
-        // у клиентов до 12.6 нет общего класса PollAnswerVoters
-        val votes = (media.results?.results as List<*>?)
-            .orEmpty()
-            .filterIsInstance<TLRPC.TL_pollAnswerVoters>()
-        val total = votes.sumOf { it.voters }.coerceAtLeast(1)
+        val poll = TlPoll(media)
+        val total = poll.totalVoters.coerceAtLeast(1)
 
         return PollPreview(
-            media.poll.question.text,
-            media.poll.answers.map { answer ->
-                val voters = votes.firstOrNull { it.option.contentEquals(answer.option) }?.voters ?: 0
-
-                answer.text.text to voters / total.toFloat()
-            }
+            poll.question,
+            poll.answers.map { it.text.text to poll.votersOf(it) / total.toFloat() }
         )
     }
 }

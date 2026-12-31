@@ -15,25 +15,21 @@ internal object FileResponseCache : ResponseCache {
     private val directory
         get() = File(ApplicationLoader.applicationContext.filesDir, "recap-debug-responses")
 
-    override fun read(request: TLObject): TLRPC.messages_Messages? {
+    override fun read(request: TLObject): List<TLRPC.Message>? {
         val file = fileOf(request).takeIf { it.exists() }
             ?: return null
 
         return readMessages(file)
     }
 
-    private fun readMessages(file: File): TLRPC.messages_Messages? =
+    private fun readMessages(file: File): List<TLRPC.Message>? =
         try {
             val data = SerializedData(file.readBytes())
 
-            val messages =
-                if (data.readInt32(true) == FORMAT_MARKER)
-                    readBlocks(data)
-                else
-                    readClientFormat(data)
-
-            TLRPC.TL_messages_messagesSlice()
-                .apply { this.messages = ArrayList(messages) }
+            if (data.readInt32(true) == FORMAT_MARKER)
+                readBlocks(data)
+            else
+                readClientFormat(data)
         } catch (_: Exception) {
             null
         }
@@ -57,11 +53,11 @@ internal object FileResponseCache : ResponseCache {
     private fun readMessage(data: SerializedData): TLRPC.Message =
         TLRPC.Message.TLdeserialize(data, data.readInt32(true), true)
 
-    override fun write(request: TLObject, response: TLRPC.messages_Messages) {
+    override fun write(request: TLObject, messages: List<TLRPC.Message>) {
         val data = SerializedData().apply {
             writeInt32(FORMAT_MARKER)
-            writeInt32(response.messages.size)
-            response.messages.forEach { writeByteArray(bytesOf(it)) }
+            writeInt32(messages.size)
+            messages.forEach { writeByteArray(bytesOf(it)) }
         }
 
         directory.mkdirs()

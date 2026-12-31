@@ -1,7 +1,6 @@
 package ru.n08i40k.recap.download
 
 import org.telegram.messenger.UserObject
-import org.telegram.tgnet.TLRPC
 import ru.n08i40k.recap.cache.CacheDatabase
 import ru.n08i40k.recap.cache.CacheMessageReader
 import ru.n08i40k.recap.cache.HistoryCoverageReader
@@ -20,6 +19,7 @@ import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.core.text.MessageTone
 import ru.n08i40k.recap.recap.CollectedAccount
 import ru.n08i40k.recap.storage.MonthStorage
+import ru.n08i40k.recap.tl.TlInputPeer
 
 internal class HistoryDownloader(
     private val accountId: Int,
@@ -221,7 +221,7 @@ internal class HistoryDownloader(
 
         val source =
             // в обычных группах поиск по отправителю находит не все сообщения
-            if (task.target == Coverage.OWN && peer is TLRPC.TL_inputPeerChannel)
+            if (task.target == Coverage.OWN && TlInputPeer.isChannel(peer))
                 OwnMessagesSource(requester, peer, startOfMonth(periodMonths.first, account.zone))
             else
                 FullHistorySource(requester, peer)

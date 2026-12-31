@@ -1,14 +1,13 @@
 package ru.n08i40k.recap.debug
 
-import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.core.channel.ChannelReport
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.TelegramRequester
 import ru.n08i40k.recap.recap.ChannelAccess
 import ru.n08i40k.recap.recap.ChannelPosts
+import ru.n08i40k.recap.tl.TlChannels
 import ru.n08i40k.recap.util.Logger
 import java.time.LocalDate
 
@@ -16,13 +15,9 @@ internal object ChannelProbe {
     suspend fun findDialogId(accountId: Int, username: String): Long {
         val requester = TelegramRequester(accountId, responseCache = null, awaitAllowed = {}, onWait = {})
 
-        val resolved = requester.request(
-            TLRPC.TL_contacts_resolveUsername().apply { this.username = username }
-        ) as TLRPC.TL_contacts_resolvedPeer
+        val response = requester.request(TlChannels.resolveRequest(username))
 
-        MessagesController.getInstance(accountId).putChats(resolved.chats, false)
-
-        return -resolved.chats.first().id
+        return -TlChannels.takeResolved(accountId, response).first().id
     }
 
     suspend fun logReport(accountId: Int, dialogId: Long) {

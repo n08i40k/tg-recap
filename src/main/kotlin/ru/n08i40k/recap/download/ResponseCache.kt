@@ -4,7 +4,7 @@ import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 
 interface ResponseCache {
-    fun read(request: TLObject): TLRPC.messages_Messages?
+    fun read(request: TLObject): List<TLRPC.Message>?
 
-    fun write(request: TLObject, response: TLRPC.messages_Messages)
+    fun write(request: TLObject, messages: List<TLRPC.Message>)
 }

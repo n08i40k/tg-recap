@@ -9,6 +9,7 @@ import org.telegram.ui.LaunchActivity
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.storage.HiddenChats
+import ru.n08i40k.recap.tl.TlUser
 import ru.n08i40k.recap.ui.build.BuildSheet
 import ru.n08i40k.recap.ui.share.ShareTarget
 import ru.n08i40k.recap.ui.stats.StatsFragment
@@ -91,8 +92,10 @@ class PluginSettingsScreen {
             ?: return@runOnMainThread
 
         val accountId = UserConfig.selectedAccount
+        val user = TlUser.current(accountId)
+            ?: return@runOnMainThread
 
-        SupportBottomSheet.open(fragment, accountId, UserConfig.getInstance(accountId).currentUser)
+        SupportBottomSheet.open(fragment, accountId, user.raw)
     }
 
     private fun withActivity(block: (Activity) -> Unit) = runOnMainThread {

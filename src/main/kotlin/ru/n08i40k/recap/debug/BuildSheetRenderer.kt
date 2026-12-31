@@ -11,7 +11,6 @@ import android.widget.LinearLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.ActionBarMenuItem
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.BackupImageView
@@ -25,6 +24,7 @@ import ru.n08i40k.recap.download.DownloadState
 import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.recap.SubjectOption
+import ru.n08i40k.recap.tl.TlUser
 import ru.n08i40k.recap.ui.build.BuildOptionsView
 import ru.n08i40k.recap.ui.build.BuildProgressView
 import ru.n08i40k.recap.ui.build.ChannelOptionsView
@@ -135,10 +135,7 @@ internal object BuildSheetRenderer {
         SubjectOption(
             subject,
             name,
-            TLRPC.TL_user().apply {
-                id = name.length.toLong()
-                first_name = name
-            }
+            TlUser.create(name.length.toLong(), name).raw
         )
 
     private fun createSettings(activity: Activity) =

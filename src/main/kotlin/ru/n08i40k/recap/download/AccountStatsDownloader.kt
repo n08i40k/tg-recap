@@ -1,10 +1,10 @@
 package ru.n08i40k.recap.download
 
-import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_account
-import org.telegram.tgnet.tl.TL_stars
-import org.telegram.tgnet.tl.TL_stories
 import ru.n08i40k.recap.core.account.AccountStats
+import ru.n08i40k.recap.tl.TlGifts
+import ru.n08i40k.recap.tl.TlSessions
+import ru.n08i40k.recap.tl.TlStars
+import ru.n08i40k.recap.tl.TlStories
 
 internal class AccountStatsDownloader(
     private val requester: TelegramRequester,
@@ -39,11 +39,8 @@ internal class AccountStatsDownloader(
             null
         }
 
-    private suspend fun loadSessions(): Int {
-        val response = requester.request(TL_account.getAuthorizations())
-
-        return (response as TL_account.authorizations).authorizations.size
-    }
+    private suspend fun loadSessions(): Int =
+        TlSessions.countOf(requester.request(TlSessions.request()))
 
     private suspend fun loadStars(): Stars {
         var offset: String? = ""
@@ -51,15 +48,10 @@ internal class AccountStatsDownloader(
         var received = 0L
 
         repeat(MAX_PAGES) {
-            val request = TL_stars.TL_payments_getStarsTransactions().apply {
-                peer = TLRPC.TL_inputPeerSelf()
-                this.offset = offset
-                limit = PAGE_SIZE
-            }
+            val page = requester.request(TlStars.request(offset, PAGE_SIZE))
+            val transactions = TlStars.transactionsOf(page)
 
-            val page = requester.request(request) as TL_stars.StarsStatus
-
-            page.history
+            transactions
                 .filter { it.date in fromDate..toDate }
                 .filterNot { it.failed || it.pending || it.refund }
                 .forEach {
@@ -69,9 +61,9 @@ internal class AccountStatsDownloader(
                         received += it.amount.amount
                 }
 
-            offset = page.next_offset
+            offset = TlStars.nextOffsetOf(page)
 
-            if (offset.isNullOrEmpty() || page.history.any { it.date < fromDate })
+            if (offset.isNullOrEmpty() || transactions.any { it.date < fromDate })
                 return Stars(spent, received)
         }
 
@@ -83,16 +75,10 @@ internal class AccountStatsDownloader(
         var gifts = 0
 
         repeat(MAX_PAGES) {
-            val request = TL_stars.getSavedStarGifts().apply {
-                peer = TLRPC.TL_inputPeerSelf()
-                this.offset = offset
-                limit = PAGE_SIZE
-            }
+            val page = requester.request(TlGifts.request(offset, PAGE_SIZE))
 
-            val page = requester.request(request) as TL_stars.TL_payments_savedStarGifts
-
-            gifts += page.gifts.count { it.date in fromDate..toDate }
-            offset = page.next_offset
+            gifts += TlGifts.giftsOf(page).count { it.date in fromDate..toDate }
+            offset = TlGifts.nextOffsetOf(page)
 
             if (offset.isNullOrEmpty())
                 return gifts
@@ -106,13 +92,8 @@ internal class AccountStatsDownloader(
         var stories = 0
 
         repeat(MAX_PAGES) {
-            val request = TL_stories.TL_stories_getStoriesArchive().apply {
-                peer = TLRPC.TL_inputPeerSelf()
-                offset_id = offsetId
-                limit = PAGE_SIZE
-            }
-
-            val page = (requester.request(request) as TL_stories.TL_stories_stories).stories
+            val response = requester.request(TlStories.archiveRequest(offsetId, PAGE_SIZE))
+            val page = TlStories.storiesOf(response)
 
             stories += page.count { it.date in fromDate..toDate }
 

@@ -5,9 +5,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import de.robv.android.xposed.XposedBridge
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.UserConfig
-import org.telegram.tgnet.TLRPC
+import org.telegram.tgnet.TLObject
+import org.telegram.tlgen.TLGen_User
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.BackupImageView
@@ -15,6 +17,7 @@ import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.Premium.PremiumButtonView
 import org.telegram.ui.Components.Premium.PremiumPreviewBottomSheet
 import org.telegram.ui.PremiumPreviewFragment
+import ru.n08i40k.recap.tl.TlUser
 import ru.n08i40k.recap.ui.support.CustomFireworksOverlay.Companion.customFireworks
 import ru.n08i40k.recap.ui.support.CustomStarParticlesView.Companion.customParticles
 import ru.n08i40k.recap.util.`PremiumPreviewBottomSheet$buttonContainer`
@@ -31,7 +34,7 @@ class CustomPremiumPreviewBottomSheet : PremiumPreviewBottomSheet {
     class Builder(
         private val fragment: BaseFragment,
         private val currentAccount: Int,
-        private val user: TLRPC.User,
+        private val user: TLObject,
         private val title: String
     ) {
         private var overrideTitleIconAction: BackupImageViewAction? = null
@@ -85,30 +88,67 @@ class CustomPremiumPreviewBottomSheet : PremiumPreviewBottomSheet {
             }
 
         fun build(): CustomPremiumPreviewBottomSheet =
-            CustomPremiumPreviewBottomSheet(
-                fragment = fragment,
-                currentAccount = currentAccount,
-                user = user,
-                overrideTitleIcon = overrideTitleIconAction,
-                title = title,
-                description = description ?: "",
-                features = features,
-                buttonText = buttonText,
-                buttonOnClickListener = buttonOnClickListener,
-                particlesColor = particlesColor,
-                fireworksAccentColor = fireworksColor
+            createSheet().also {
+                it.setUp(
+                    currentAccount = currentAccount,
+                    overrideTitleIcon = overrideTitleIconAction,
+                    title = title,
+                    description = description ?: "",
+                    features = features,
+                    buttonText = buttonText,
+                    buttonOnClickListener = buttonOnClickListener,
+                    particlesColor = particlesColor,
+                    fireworksAccentColor = fireworksColor
+                )
+            }
+
+        private fun createSheet(): CustomPremiumPreviewBottomSheet {
+            if (TlUser.isGenerated)
+                return CustomPremiumPreviewBottomSheet(fragment, currentAccount, user)
+
+            // до 13.5.0 у super-конструктора другая сигнатура, вызов из байткода падает
+            val superConstructor = PremiumPreviewBottomSheet::class.java.getConstructor(
+                BaseFragment::class.java,
+                Int::class.javaPrimitiveType,
+                TlUser.type,
+                Theme.ResourcesProvider::class.java
             )
+
+            val sheet = XposedBridge.allocateInstance(CustomPremiumPreviewBottomSheet::class.java)
+
+            check(
+                XposedBridge.invokeConstructor(
+                    sheet,
+                    superConstructor,
+                    fragment,
+                    currentAccount,
+                    user,
+                    null
+                )
+            )
+
+            return sheet
+        }
     }
 
-    private val title: String
-    private val description: String
+    private var title: String? = null
+    private var description: String? = null
 
-    private val particlesColor: Color?
+    private var particlesColor: Color? = null
 
     private constructor(
         fragment: BaseFragment,
         currentAccount: Int,
-        user: TLRPC.User,
+        user: TLObject
+    ) : super(
+        fragment,
+        currentAccount,
+        user as TLGen_User,
+        null
+    )
+
+    private fun setUp(
+        currentAccount: Int,
         overrideTitleIcon: BackupImageViewAction?,
         title: String,
         description: String,
@@ -117,11 +157,6 @@ class CustomPremiumPreviewBottomSheet : PremiumPreviewBottomSheet {
         buttonOnClickListener: OnClickListener?,
         particlesColor: Color?,
         fireworksAccentColor: Color?,
-    ) : super(
-        fragment,
-        currentAccount,
-        user,
-        null
     ) {
         this.title = title
         this.description = description
@@ -199,7 +234,7 @@ class CustomPremiumPreviewBottomSheet : PremiumPreviewBottomSheet {
         }
     }
 
-    override fun getTitle(): CharSequence =
+    override fun getTitle(): CharSequence? =
         this.title
 
     override fun needDefaultPremiumBtn() =
@@ -222,8 +257,8 @@ class CustomPremiumPreviewBottomSheet : PremiumPreviewBottomSheet {
         val parentView = view as? FrameLayout
             ?: return
 
-        if (particlesColor != null)
-            this.customParticles(parentView, particlesColor)
+        particlesColor
+            ?.let { this.customParticles(parentView, it) }
 
         super.afterCellCreated(viewType, view)
     }

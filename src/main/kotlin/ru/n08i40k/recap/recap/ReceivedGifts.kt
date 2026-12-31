@@ -7,6 +7,7 @@ import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_stars
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.download.TelegramRequester
+import ru.n08i40k.recap.tl.TlGifts
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
@@ -49,19 +50,13 @@ internal class ReceivedGifts(private val accountId: Int) {
         var offset: String? = ""
 
         repeat(MAX_PAGES) {
-            val request = TL_stars.getSavedStarGifts().apply {
-                peer = TLRPC.TL_inputPeerSelf()
-                this.offset = offset
-                limit = PAGE_SIZE
-            }
+            val page = requester.request(TlGifts.request(offset, PAGE_SIZE))
 
-            val page = requester.request(request) as TL_stars.TL_payments_savedStarGifts
-
-            page.gifts
+            TlGifts.giftsOf(page)
                 .filter { it.date in dates }
                 .mapTo(gifts) { it.gift }
 
-            offset = page.next_offset
+            offset = TlGifts.nextOffsetOf(page)
 
             if (offset.isNullOrEmpty())
                 return gifts

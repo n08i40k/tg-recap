@@ -1,19 +1,14 @@
 package ru.n08i40k.recap.recap
 
 import androidx.annotation.WorkerThread
-import org.telegram.messenger.ChatObject
-import org.telegram.messenger.ContactsController
-import org.telegram.messenger.MessagesController
-import org.telegram.messenger.MessagesStorage
-import org.telegram.messenger.UserConfig
-import org.telegram.messenger.UserObject
 import org.telegram.tgnet.TLObject
-import org.telegram.tgnet.TLRPC
 import ru.n08i40k.recap.cache.CacheDatabase
 import ru.n08i40k.recap.cache.DialogCatalog
 import ru.n08i40k.recap.core.chat.ChatInfo
 import ru.n08i40k.recap.core.chat.ChatType
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.tl.TlChat
+import ru.n08i40k.recap.tl.TlUser
 
 internal class SubjectOption(
     val subject: RecapSubject,
@@ -35,17 +30,17 @@ internal class SubjectCatalog(
                 SubjectOption(
                     subject,
                     Strings.build_subject_account(),
-                    UserConfig.getInstance(accountId).currentUser
+                    TlUser.current(accountId)?.raw
                 )
 
             is RecapSubject.Person -> {
-                val user = findUser(subject.chatId)
+                val user = TlUser.find(accountId, subject.chatId)
 
                 SubjectOption(
                     subject,
-                    user?.let(ContactsController::formatName).orEmpty(),
-                    user,
-                    UserObject.getPublicUsername(user)
+                    user?.name.orEmpty(),
+                    user?.raw,
+                    user?.publicUsername
                 )
             }
 
@@ -62,8 +57,8 @@ internal class SubjectCatalog(
     private fun createOption(chat: ChatInfo): SubjectOption? =
         when (chat.type) {
             ChatType.PERSON ->
-                findUser(chat.id)
-                    ?.takeUnless { UserObject.isDeleted(it) || it.support }
+                TlUser.find(accountId, chat.id)
+                    ?.takeUnless { it.isDeleted || it.isSupport }
                     ?.let { find(RecapSubject.Person(chat.id)) }
 
             ChatType.CHANNEL ->
@@ -73,15 +68,11 @@ internal class SubjectCatalog(
             else -> null
         }
 
-    private fun createChannel(subject: RecapSubject.Channel, chat: TLRPC.Chat?) =
+    private fun createChannel(subject: RecapSubject.Channel, chat: TlChat?) =
         SubjectOption(
             subject,
             chat?.title.orEmpty(),
-            chat,
-            ChatObject.getPublicUsername(chat)
+            chat?.raw,
+            chat?.publicUsername
         )
-
-    private fun findUser(userId: Long): TLRPC.User? =
-        MessagesController.getInstance(accountId).getUser(userId)
-            ?: MessagesStorage.getInstance(accountId).getUserSync(userId)
 }

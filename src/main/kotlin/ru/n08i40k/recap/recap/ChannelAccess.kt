@@ -1,17 +1,10 @@
 package ru.n08i40k.recap.recap
 
-import org.telegram.messenger.ChatObject
-import org.telegram.messenger.MessagesController
-import org.telegram.messenger.MessagesStorage
-import org.telegram.tgnet.TLRPC
+import ru.n08i40k.recap.tl.TlChat
 
 // рекап канала видят только его админы
 internal object ChannelAccess {
-    fun find(accountId: Int, dialogId: Long): TLRPC.Chat? {
-        val chat = MessagesController.getInstance(accountId).getChat(-dialogId)
-            ?: MessagesStorage.getInstance(accountId).getChatSync(-dialogId)
-            ?: return null
-
-        return chat.takeIf { ChatObject.isChannelAndNotMegaGroup(it) && ChatObject.hasAdminRights(it) }
-    }
+    fun find(accountId: Int, dialogId: Long): TlChat? =
+        TlChat.find(accountId, -dialogId)
+            ?.takeIf { it.isBroadcast && it.hasAdminRights }
 }

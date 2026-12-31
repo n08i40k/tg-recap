@@ -1,17 +1,14 @@
 package ru.n08i40k.recap.ui.card
 
 import androidx.annotation.WorkerThread
-import org.telegram.messenger.ContactsController
 import org.telegram.messenger.DialogObject
 import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.ImageReceiver
-import org.telegram.messenger.MessagesController
-import org.telegram.messenger.MessagesStorage
-import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLObject
-import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.AvatarDrawable
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.tl.TlChat
+import ru.n08i40k.recap.tl.TlUser
 import kotlin.math.abs
 
 internal interface PeerDirectory {
@@ -26,7 +23,7 @@ internal interface PeerDirectory {
 }
 
 internal class TelegramPeerDirectory private constructor(
-    private val self: TLRPC.User?,
+    private val self: TLObject?,
     private val peers: Map<Long, TLObject>
 ) : PeerDirectory {
     companion object {
@@ -34,34 +31,31 @@ internal class TelegramPeerDirectory private constructor(
 
         @WorkerThread
         fun load(accountId: Int, dialogIds: List<Long>): TelegramPeerDirectory {
-            val controller = MessagesController.getInstance(accountId)
-            val storage = MessagesStorage.getInstance(accountId)
-
             val peers = HashMap<Long, TLObject>()
 
             for (id in dialogIds) {
                 val peer: TLObject? =
                     if (DialogObject.isUserDialog(id))
-                        controller.getUser(id) ?: storage.getUserSync(id)
+                        TlUser.find(accountId, id)?.raw
                     else
-                        controller.getChat(-id) ?: storage.getChatSync(-id)
+                        TlChat.find(accountId, -id)?.raw
 
                 peer?.let { peers[id] = it }
             }
 
             return TelegramPeerDirectory(
-                UserConfig.getInstance(accountId).currentUser,
+                TlUser.current(accountId)?.raw,
                 peers
             )
         }
     }
 
-    override fun nameOf(dialogId: Long): String =
-        when (val peer = peers[dialogId]) {
-            is TLRPC.User -> ContactsController.formatName(peer)
-            is TLRPC.Chat -> peer.title.orEmpty()
-            else -> ""
-        }
+    override fun nameOf(dialogId: Long): String {
+        val peer = peers[dialogId]
+
+        return TlUser.from(peer)?.name
+            ?: TlChat.from(peer)?.title.orEmpty()
+    }
 
     override fun bindAvatar(dialogId: Long, receiver: ImageReceiver, textSize: Int, isLarge: Boolean) =
         bind(peers[dialogId], receiver, textSize, isLarge)

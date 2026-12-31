@@ -1,7 +1,5 @@
 package ru.n08i40k.recap.debug
 
-import org.telegram.messenger.ChatObject
-import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import ru.n08i40k.recap.cache.CacheDatabase
 import ru.n08i40k.recap.cache.CacheMessageReader
@@ -18,6 +16,7 @@ import ru.n08i40k.recap.download.OwnMessagesSource
 import ru.n08i40k.recap.download.PeerResolver
 import ru.n08i40k.recap.download.RequestException
 import ru.n08i40k.recap.download.TelegramRequester
+import ru.n08i40k.recap.tl.TlChat
 import ru.n08i40k.recap.util.Logger
 
 // сверяет ответы сервера с месяцем, который в кеше клиента есть целиком
@@ -81,10 +80,7 @@ internal class ServerProbe(private val accountId: Int) {
     }
 
     private fun isBasic(chat: ChatInfo): Boolean =
-        MessagesController.getInstance(accountId)
-            .getChat(-chat.id)
-            ?.let { !ChatObject.isChannel(it) }
-            ?: false
+        TlChat.findCached(accountId, -chat.id)?.isChannel == false
 
     private suspend fun compare(
         kind: String,

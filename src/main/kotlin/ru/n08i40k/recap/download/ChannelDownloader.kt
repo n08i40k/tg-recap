@@ -1,6 +1,5 @@
 package ru.n08i40k.recap.download
 
-import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
 import ru.n08i40k.recap.cache.MessageFactMapper
@@ -17,6 +16,10 @@ import ru.n08i40k.recap.core.month.monthOf
 import ru.n08i40k.recap.core.report.RecapPeriod
 import ru.n08i40k.recap.recap.ChannelAccess
 import ru.n08i40k.recap.storage.MonthStorage
+import ru.n08i40k.recap.tl.TlChannelFull
+import ru.n08i40k.recap.tl.TlChannels
+import ru.n08i40k.recap.tl.TlChat
+import ru.n08i40k.recap.tl.commentCount
 import ru.n08i40k.recap.util.Logger
 import java.time.Instant
 import java.time.ZoneId
@@ -51,18 +54,16 @@ internal class ChannelDownloader(
         val chat = ChannelAccess.find(accountId, dialogId)
             ?: throw RequestException("CHAT_ADMIN_REQUIRED")
 
-        val full = requester.request(
-            TLRPC.TL_channels_getFullChannel().apply { channel = MessagesController.getInputChannel(chat) }
-        ) as TLRPC.TL_messages_chatFull
+        val full = TlChannels.fullOf(requester.request(TlChannels.fullRequest(chat)))
 
-        downloadPosts(FullHistorySource(requester, MessagesController.getInputPeer(chat)))
+        downloadPosts(FullHistorySource(requester, chat.inputPeer))
 
         val snapshot = ChannelSnapshot(
             now,
-            full.full_chat.participants_count,
+            full.participantCount,
             posts,
             buildMonths(),
-            loadAudience(chat, full.full_chat)
+            loadAudience(chat, full)
         )
 
         storage.saveChannel(ownerUserId, dialogId, period, zone, snapshot)
@@ -92,7 +93,7 @@ internal class ChannelDownloader(
                 fact.isForwarded,
                 message.views,
                 message.forwards,
-                message.replies?.takeIf { it.comments }?.replies ?: 0,
+                message.commentCount,
                 fact.reactions.map { PostReaction(it.key, it.count) }
             )
         )
@@ -108,12 +109,12 @@ internal class ChannelDownloader(
             .distinct()
             .map { history.buildMonth(it, Coverage.FULL, isHistoryStart = false) }
 
-    private suspend fun loadAudience(chat: TLRPC.Chat, full: TLRPC.ChatFull): ChannelAudience? {
-        if (!full.can_view_stats)
+    private suspend fun loadAudience(chat: TlChat, full: TlChannelFull): ChannelAudience? {
+        if (!full.hasStats)
             return null
 
         return try {
-            ChannelStatsLoader(requester, chat, full.stats_dc).load()
+            ChannelStatsLoader(requester, chat, full.statsDatacenterId).load()
         } catch (e: AccountUnavailableException) {
             throw e
         } catch (e: RequestException) {

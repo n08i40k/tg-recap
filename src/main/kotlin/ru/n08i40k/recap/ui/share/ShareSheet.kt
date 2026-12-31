@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.R
 import org.telegram.messenger.SharedConfig
-import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.ActionBar.BottomSheet
@@ -34,6 +33,7 @@ import ru.n08i40k.recap.core.share.Redactor
 import ru.n08i40k.recap.core.share.ShareOptions
 import ru.n08i40k.recap.event.eject.EjectNotifier
 import ru.n08i40k.recap.i18n.Strings
+import ru.n08i40k.recap.tl.TlUser
 import ru.n08i40k.recap.ui.card.AnonymousPartnerDirectory
 import ru.n08i40k.recap.ui.card.AnonymousPeerDirectory
 import ru.n08i40k.recap.ui.card.CardEnvironment
@@ -381,7 +381,7 @@ internal class ShareSheet(
 
         val title = Strings.player_title(labels.periodName)
 
-        val name = UserConfig.getInstance(accountId).currentUser?.first_name
+        val name = TlUser.current(accountId)?.firstName
             ?.takeIf { options.showsSelf && it.isNotBlank() }
             ?: return title
 

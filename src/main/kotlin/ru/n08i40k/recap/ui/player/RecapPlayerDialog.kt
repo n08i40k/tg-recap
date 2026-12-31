@@ -27,7 +27,6 @@ import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.AlertDialog
 import org.telegram.ui.Components.AvatarDrawable
 import org.telegram.ui.LaunchActivity
-import org.telegram.ui.StatisticActivity
 import ru.n08i40k.recap.Plugin
 import ru.n08i40k.recap.cache.CacheInvalidatedException
 import ru.n08i40k.recap.core.month.MessageRef
@@ -44,6 +43,7 @@ import ru.n08i40k.recap.recap.FirstMessages
 import ru.n08i40k.recap.recap.RecapSubject
 import ru.n08i40k.recap.recap.ReceivedGifts
 import ru.n08i40k.recap.storage.HiddenChats
+import ru.n08i40k.recap.tl.TlUser
 import ru.n08i40k.recap.ui.card.CardBackground
 import ru.n08i40k.recap.ui.card.CardEnvironment
 import ru.n08i40k.recap.ui.card.CardLabels
@@ -382,7 +382,7 @@ internal class RecapPlayerDialog private constructor(
         }
 
         dismiss()
-        LaunchActivity.getSafeLastFragment()?.presentFragment(StatisticActivity.create(chat, false))
+        LaunchActivity.getSafeLastFragment()?.presentFragment(chat.createStatistics())
     }
 
     private fun hide(card: RecapCard) {
@@ -472,9 +472,9 @@ internal class RecapPlayerDialog private constructor(
             return
         }
 
-        val user = UserConfig.getInstance(accountId).currentUser
+        val user = TlUser.current(accountId)?.raw
 
-        receiver.setForUserOrChat(user, AvatarDrawable(user))
+        receiver.setForUserOrChat(user, AvatarDrawable().apply { setInfo(user) })
     }
 
     private fun subtitleOf(report: RecapReport): String {

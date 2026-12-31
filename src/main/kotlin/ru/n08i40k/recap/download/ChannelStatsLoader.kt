@@ -1,12 +1,13 @@
 package ru.n08i40k.recap.download
 
 import org.json.JSONObject
-import org.telegram.messenger.MessagesController
-import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_stats
+import org.telegram.tgnet.TLObject
 import ru.n08i40k.recap.core.channel.ChannelAudience
 import ru.n08i40k.recap.core.channel.NamedCount
 import ru.n08i40k.recap.core.report.DayCount
+import ru.n08i40k.recap.tl.TlBroadcastStats
+import ru.n08i40k.recap.tl.TlChat
+import ru.n08i40k.recap.tl.TlStats
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -14,7 +15,7 @@ import kotlin.math.abs
 
 internal class ChannelStatsLoader(
     private val requester: TelegramRequester,
-    private val channel: TLRPC.Chat,
+    private val channel: TlChat,
     private val datacenterId: Int
 ) {
     private class Column(
@@ -39,15 +40,12 @@ internal class ChannelStatsLoader(
     }
 
     suspend fun load(): ChannelAudience? {
-        val stats = requester.request(
-            TL_stats.TL_getBroadcastStats().apply { channel = MessagesController.getInputChannel(this@ChannelStatsLoader.channel) },
-            datacenterId
-        ) as TL_stats.TL_broadcastStats
+        val stats = TlBroadcastStats(requester.request(TlStats.request(channel), datacenterId))
 
-        val growth = loadGraph(stats.growth_graph)
+        val growth = loadGraph(stats.growth)
             ?: return null
 
-        val followers = loadGraph(stats.followers_graph)
+        val followers = loadGraph(stats.followers)
 
         return ChannelAudience(
             firstDay = growth.days.first(),
@@ -55,26 +53,19 @@ internal class ChannelStatsLoader(
             growth = growth.daysOf(0),
             joined = followers?.daysOf(0).orEmpty(),
             left = followers?.daysOf(1).orEmpty(),
-            followerSources = loadGraph(stats.new_followers_by_source_graph)?.totals().orEmpty(),
-            languages = loadGraph(stats.languages_graph)?.totals().orEmpty(),
-            notificationsShare = stats.enabled_notifications
-                ?.takeIf { it.total > 0 }
-                ?.let { it.part / it.total }
+            followerSources = loadGraph(stats.followerSources)?.totals().orEmpty(),
+            languages = loadGraph(stats.languages)?.totals().orEmpty(),
+            notificationsShare = stats.notificationsShare
         )
     }
 
-    private suspend fun loadGraph(source: TL_stats.StatsGraph): Graph? {
-        val graph =
-            if (source is TL_stats.TL_statsGraphAsync)
-                requester.request(
-                    TL_stats.TL_loadAsyncGraph().apply { token = source.token },
-                    datacenterId
-                )
-            else
-                source
+    private suspend fun loadGraph(source: TLObject): Graph? {
+        val graph = TlStats.tokenOf(source)
+            ?.let { requester.request(TlStats.graphRequest(it), datacenterId) }
+            ?: source
 
-        return (graph as? TL_stats.TL_statsGraph)
-            ?.let { parse(JSONObject(it.json.data)) }
+        return TlStats.jsonOf(graph)
+            ?.let { parse(JSONObject(it)) }
             ?.takeIf { it.days.isNotEmpty() }
     }
 

@@ -8,16 +8,19 @@ import com.exteragram.messenger.plugins.models.TextSetting
 import com.exteragram.messenger.plugins.ui.PluginsActivity
 import com.exteragram.messenger.plugins.utils.MenuContextBuilder
 import com.exteragram.messenger.preferences.BasePreferencesActivity
+import org.telegram.messenger.UserConfig
 import org.telegram.ui.Components.ItemOptions
 import org.telegram.ui.LaunchActivity
 import ru.n08i40k.reflection.generator.Before
 import ru.n08i40k.reflection.generator.Constructor
 import ru.n08i40k.reflection.generator.Getter
 import ru.n08i40k.reflection.generator.Mirror
+import ru.n08i40k.reflection.generator.Name
 import ru.n08i40k.reflection.generator.Optional
 import ru.n08i40k.reflection.generator.Retype
 import ru.n08i40k.reflection.generator.RuntimeMirror
 import ru.n08i40k.reflection.generator.Since
+import ru.n08i40k.reflection.generator.Type
 
 @Mirror(LaunchActivity::class)
 internal interface LaunchActivityMirror {
@@ -179,10 +182,30 @@ internal interface AppNavigationItemInfoMirror {
 @RuntimeMirror("com.exteragram.messenger.pillstack.core.PillRegistry")
 internal interface PillRegistryMirror
 
+@RuntimeMirror("org.telegram.tlgen.TLGen_User")
+@Since("13.5.0")
+internal interface GeneratedUserMirror
+
+@RuntimeMirror("org.telegram.tgnet.TLRPC\$User")
+@Before("13.5.0")
+internal interface LegacyUserMirror
+
 @Mirror(MenuContextBuilder::class)
 internal interface MenuContextBuilderMirror {
     @Retype(MenuContextBuilder::class)
     fun create()
+
+    @Since("13.5.0")
+    fun withUser(@Type("org.telegram.tlgen.TLGen_User") user: Any?)
+
+    @Name("withUser")
+    @Before("13.5.0")
+    fun withLegacyUser(@Type("org.telegram.tgnet.TLRPC\$User") user: Any?)
+}
+
+@Mirror(UserConfig::class)
+internal interface UserConfigMirror {
+    fun getCurrentUser()
 }
 
 @Mirror(ItemOptions::class)

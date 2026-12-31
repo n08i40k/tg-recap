@@ -1,6 +1,5 @@
 package ru.n08i40k.recap.menu
 
-import org.telegram.messenger.MessagesController
 import org.telegram.messenger.R
 import org.telegram.messenger.UserConfig
 import org.telegram.messenger.UserObject
@@ -10,6 +9,7 @@ import org.telegram.ui.LaunchActivity
 import ru.n08i40k.recap.i18n.Strings
 import ru.n08i40k.recap.recap.ChannelAccess
 import ru.n08i40k.recap.recap.RecapSubject
+import ru.n08i40k.recap.tl.TlUser
 import ru.n08i40k.recap.ui.build.BuildSheet
 import ru.n08i40k.recap.ui.stats.StatsFragment
 import ru.n08i40k.recap.util.BulletinHelper
@@ -112,10 +112,10 @@ class DrawerMenu {
     }
 
     private fun isPerson(accountId: Int, dialogId: Long): Boolean {
-        val user = MessagesController.getInstance(accountId).getUser(dialogId)
+        val user = TlUser.findCached(accountId, dialogId)
             ?: return false
 
-        return !user.bot && !UserObject.isUserSelf(user) && !UserObject.isService(user.id)
+        return !user.isBot && !user.isSelf && !UserObject.isService(user.id)
     }
 
     private fun openChatStats(context: Map<String, Any>) {

@@ -6,14 +6,19 @@ import org.telegram.messenger.ImageLocation
 import org.telegram.messenger.ImageReceiver
 import org.telegram.messenger.MediaDataController
 import org.telegram.messenger.MessageObject
+import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.ui.Components.AnimatedEmojiDrawable
+import ru.n08i40k.recap.tl.TlClass
 import ru.n08i40k.recap.util.runOnMainThread
 
 internal object EmojiAnimation {
     private const val REPEAT_FOREVER = 1
     private const val CACHE_TYPE = 1
     private const val VARIATION_SELECTOR_CODE = 0xFE0F
+
+    private val REACTION = TlClass($$"TLRPC$TL_availableReaction", "TLGen_AvailableReaction")
+    private val REACTION_DOCUMENT = REACTION.field<TLRPC.Document?>("select_animation")
 
     fun bind(accountId: Int, emoji: String, receiver: ImageReceiver, sizeDp: Int) {
         findDocument(accountId, emoji)
@@ -41,10 +46,12 @@ internal object EmojiAnimation {
         val controller = MediaDataController.getInstance(accountId)
         val plainEmoji = emoji.filter { it.code != VARIATION_SELECTOR_CODE }
 
-        val reaction = controller.reactionsMap[emoji]
-            ?: controller.reactionsMap[plainEmoji]
+        val reactions = controller.reactionsMap as Map<*, *>
+        val reaction = reactions[emoji]
+            ?: reactions[plainEmoji]
 
-        return reaction?.select_animation
+        return (reaction as? TLObject)
+            ?.let(REACTION_DOCUMENT::get)
             ?: controller.getEmojiAnimatedSticker(emoji)
             ?: controller.getEmojiAnimatedSticker(plainEmoji)
     }

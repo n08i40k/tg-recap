@@ -1,6 +1,5 @@
 package ru.n08i40k.recap.cache
 
-import org.telegram.messenger.DialogObject
 import org.telegram.messenger.Emoji
 import org.telegram.messenger.MessageObject
 import org.telegram.tgnet.TLRPC
@@ -9,21 +8,28 @@ import ru.n08i40k.recap.core.message.MessageKind
 import ru.n08i40k.recap.core.message.MusicFact
 import ru.n08i40k.recap.core.message.ReactionFact
 import ru.n08i40k.recap.core.message.StickerFact
+import ru.n08i40k.recap.tl.forwardedFromDialogId
+import ru.n08i40k.recap.tl.isForwarded
+import ru.n08i40k.recap.tl.isImported
+import ru.n08i40k.recap.tl.reactionCounts
+import ru.n08i40k.recap.tl.senderDialogId
+import ru.n08i40k.recap.tl.serviceAction
+import ru.n08i40k.recap.tl.stickerSetId
 
 class MessageFactMapper(
     private val selfUserId: Long
 ) {
     fun map(message: TLRPC.Message, dialogId: Long): MessageFact? {
-        if (message is TLRPC.TL_messageEmpty || message.fwd_from?.imported == true)
+        if (message is TLRPC.TL_messageEmpty || message.isImported)
             return null
 
         val text = message.message.orEmpty()
         val document = MessageObject.getDocument(message)
-        val action = message.action
+        val action = message.serviceAction
 
         val kind =
-            if (action != null && action !is TLRPC.TL_messageActionEmpty)
-                kindOf(action)
+            if (action != null && !action.isEmpty)
+                action.kind
             else
                 kindOf(message.media, document)
 
@@ -41,18 +47,15 @@ class MessageFactMapper(
             links = message.entities.mapNotNull { linkOf(it, text) },
             durationSeconds = action?.duration ?: durationOf(document),
             albumId = message.grouped_id,
-            forwardedFromId = message.fwd_from?.from_id
-                ?.let(DialogObject::getPeerDialogId)
-                ?: 0L,
-            isForwarded = message.fwd_from != null,
+            forwardedFromId = message.forwardedFromDialogId,
+            isForwarded = message.isForwarded,
             isAutomatic = message.offline
                     || message.via_business_bot_id != 0L
                     || StreaksServiceMessage.matches(text),
             isScheduled = message.from_scheduled,
             isViaBot = message.via_bot_id != 0L,
             isEdited = message.edit_date != 0 && !message.edit_hide,
-            isMissedCall = action?.reason is TLRPC.TL_phoneCallDiscardReasonMissed
-                    || action?.reason is TLRPC.TL_phoneCallDiscardReasonBusy,
+            isMissedCall = action?.isMissedCall == true,
             isProtected = message.noforwards,
             effectId = message.effect,
             sticker = document
@@ -61,16 +64,13 @@ class MessageFactMapper(
             music = document
                 ?.takeIf { kind == MessageKind.MUSIC }
                 ?.let(::musicOf),
-            reactions = message.reactions?.results
-                ?.mapNotNull(::reactionOf)
-                .orEmpty()
+            reactions = message.reactionCounts.mapNotNull(::reactionOf)
         )
     }
 
     private fun senderOf(message: TLRPC.Message, dialogId: Long): Long {
-        message.from_id
-            ?.let(DialogObject::getPeerDialogId)
-            ?.takeIf { it != 0L }
+        message.senderDialogId
+            .takeIf { it != 0L }
             ?.let { return it }
 
         return if (message.out)
@@ -78,22 +78,6 @@ class MessageFactMapper(
         else
             dialogId
     }
-
-    private fun kindOf(action: TLRPC.MessageAction): MessageKind =
-        when (action) {
-            is TLRPC.TL_messageActionPhoneCall -> MessageKind.CALL
-
-            is TLRPC.TL_messageActionGroupCall,
-            is TLRPC.TL_messageActionConferenceCall -> MessageKind.GROUP_CALL
-
-            is TLRPC.TL_messageActionChatAddUser,
-            is TLRPC.TL_messageActionChatJoinedByLink,
-            is TLRPC.TL_messageActionChatJoinedByRequest -> MessageKind.JOIN
-
-            is TLRPC.TL_messageActionChatDeleteUser -> MessageKind.LEAVE
-
-            else -> MessageKind.SERVICE
-        }
 
     private fun kindOf(media: TLRPC.MessageMedia?, document: TLRPC.Document?): MessageKind =
         when {
@@ -133,7 +117,7 @@ class MessageFactMapper(
     private fun stickerOf(document: TLRPC.Document): StickerFact? =
         document.attributes
             .firstOrNull { it is TLRPC.TL_documentAttributeSticker }
-            ?.let { StickerFact(document.id, it.stickerset?.id ?: 0L, it.alt.orEmpty()) }
+            ?.let { StickerFact(document.id, it.stickerSetId, it.alt.orEmpty()) }
 
     private fun musicOf(document: TLRPC.Document): MusicFact? =
         document.attributes

@@ -3,7 +3,7 @@ package ru.n08i40k.recap.ui.support
 import android.graphics.Color
 import org.telegram.messenger.R
 import org.telegram.messenger.browser.Browser
-import org.telegram.tgnet.TLRPC
+import org.telegram.tgnet.TLObject
 import org.telegram.ui.ActionBar.BaseFragment
 import ru.n08i40k.recap.i18n.Strings
 
@@ -11,7 +11,7 @@ object SupportBottomSheet {
     private const val ACCENT_COLOR = 0xFFCC0000.toInt()
     private const val SUPPORT_BOT_URL = "https://t.me/whitelisty_bot?start=streaks"
 
-    fun open(fragment: BaseFragment, currentAccount: Int, user: TLRPC.User) {
+    fun open(fragment: BaseFragment, currentAccount: Int, user: TLObject) {
         val bottomSheet =
             CustomPremiumPreviewBottomSheet.Builder(
                 fragment,

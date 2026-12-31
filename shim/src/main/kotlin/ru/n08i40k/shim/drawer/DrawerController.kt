@@ -13,6 +13,9 @@ import ru.n08i40k.shim.hooks.Unhooks
 import ru.n08i40k.shim.hooks.hooks
 import ru.n08i40k.shim.utils.Icons
 import ru.n08i40k.shim.utils.`MenuContextBuilder$create`
+import ru.n08i40k.shim.utils.`MenuContextBuilder$withUser`
+import ru.n08i40k.shim.utils.`MenuContextBuilder$withUser$$13_5_0`
+import ru.n08i40k.shim.utils.`UserConfig$getCurrentUser`
 
 internal class DrawerController(
     private val pluginId: String,
@@ -189,8 +192,11 @@ internal class DrawerController(
             (fragment?.context ?: fragment?.parentActivity)
                 ?.let(builder::withContext)
 
-            UserConfig.getInstance(account).currentUser
-                ?.let(builder::withUser)
+            val withUser = `MenuContextBuilder$withUser$$13_5_0`
+                ?: `MenuContextBuilder$withUser`
+
+            `UserConfig$getCurrentUser`.invoke(UserConfig.getInstance(account))
+                ?.let { withUser?.invoke(builder, it) }
 
             builder.build()
         }.onSuccess {
